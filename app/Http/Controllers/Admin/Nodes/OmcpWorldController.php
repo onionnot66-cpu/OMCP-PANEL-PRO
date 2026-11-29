@@ -51,6 +51,43 @@ class OmcpWorldController extends Controller
         }
     }
 
+    public function beginUpload(Request $request, Node $node, string $instance, \Pterodactyl\Services\Omcp\TransferService $transfers)
+    {
+        $this->instance($node, $instance);
+        $data = $request->validate(['world' => ['required', 'regex:/\A[A-Za-z0-9][A-Za-z0-9_-]{0,47}\z/'],
+            'bytes' => 'required|integer|min:1|max:268435456', 'hashes' => 'required|array|min:1|max:256',
+            'hashes.*' => ['required', 'regex:/\A[a-f0-9]{64}\z/'], 'confirmed' => 'required|accepted']);
+        return response()->json($transfers->beginUpload((int) $request->user()->id, $node->id, $instance, $data['world'], (int) $data['bytes'], $data['hashes']))->header('Cache-Control', 'no-store');
+    }
+
+    public function chunk(Request $request, Node $node, string $instance, string $upload, \Pterodactyl\Services\Omcp\TransferService $transfers)
+    {
+        $this->instance($node, $instance);
+        $offset = $request->header('X-OMCP-Offset');
+        abort_unless(is_string($offset) && preg_match('/\A[0-9]{1,9}\z/', $offset)
+            && $request->header('Content-Type') === 'application/octet-stream', 422);
+        $source = $request->getContent(true);
+        try {
+            $bytes = stream_get_contents($source, $transfers::CHUNK + 1);
+            abort_unless(is_string($bytes) && strlen($bytes) <= $transfers::CHUNK, 413);
+        } finally { fclose($source); }
+        $received = $transfers->appendChunk((int) $request->user()->id, $node->id, $instance, $upload, (int) $offset, $bytes);
+        return response()->json(['offset' => $received])->header('Cache-Control', 'no-store');
+    }
+
+    public function finishUpload(Request $request, Node $node, string $instance, string $upload, \Pterodactyl\Services\Omcp\TransferService $transfers)
+    {
+        $this->instance($node, $instance);
+        return response()->json(['id' => $transfers->finishUpload((int) $request->user()->id, $node->id, $instance, $upload)], 202)->header('Cache-Control', 'no-store');
+    }
+
+    public function cancelUpload(Request $request, Node $node, string $instance, string $upload, \Pterodactyl\Services\Omcp\TransferService $transfers)
+    {
+        $this->instance($node, $instance);
+        $transfers->cancelUpload((int) $request->user()->id, $node->id, $instance, $upload);
+        return response()->noContent();
+    }
+
     public function download(Node $node, string $instance, string $job, \Pterodactyl\Services\Omcp\TransferService $transfers)
     {
         $this->instance($node, $instance);

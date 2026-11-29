@@ -38,10 +38,11 @@
 <div class="box box-primary">
     <div class="box-header with-border"><h3 class="box-title">World ZIP transfer</h3></div>
     <div class="box-body">
-        <p>Upload a ZIP with level.dat at its root. Max 32 MiB per transfer. Import creates a new world. Backup exports are available for one hour.</p>
+        <p>Upload a ZIP with level.dat at its root. Up to 256 MiB per transfer. Select the same ZIP and world name to resume an interrupted upload. Import creates a new world. Backup exports are available for one hour.</p>
         <label for="importName">New world folder</label><input id="importName" class="form-control" maxlength="48" placeholder="imported-world">
         <label for="importArchive">World ZIP</label><input id="importArchive" type="file" accept=".zip,application/zip">
-        <button type="button" id="worldImport" class="btn btn-primary worldAction">Upload &amp; import</button>
+        <button type="button" id="worldImport" class="btn btn-primary worldAction">Upload or resume</button>
+        <button type="button" id="cancelWorldUpload" class="btn btn-default" disabled>Cancel upload</button>
         <progress id="worldProgress" max="100" value="0" style="width:100%;margin-top:8px"></progress>
         <div id="worldDownload"></div>
     </div>
@@ -87,7 +88,7 @@
                 if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(target)) {status.text('Enter a safe new world folder name.');return;}
                 if (window.confirm('Restore into new folder ' + target + '?')) submit({action:'world_restore',world:target,backup_id:item.id,backup_sha256:item.sha256,confirmed:1});
             }).appendTo(row);
-            $('<button type="button">').addClass('btn btn-default btn-xs worldAction').text('Export ZIP').attr('data-oversize',item.bytes>33554432 ? '1' : '0').prop('disabled',item.bytes>33554432).on('click', () => {
+            $('<button type="button">').addClass('btn btn-default btn-xs worldAction').text('Export ZIP').attr('data-oversize',item.bytes>268435456 ? '1' : '0').prop('disabled',item.bytes>268435456).on('click', () => {
                 submitTransfer({direction:'export',backup_id:item.id,backup_sha256:item.sha256,confirmed:1});
             }).appendTo(row);
             row.appendTo(list);
@@ -146,10 +147,52 @@
                 poll();
             }).fail(xhr=>{status.text(xhr.responseJSON&&xhr.responseJSON.message?xhr.responseJSON.message:'Transfer rejected; check server upload limits.');finish();});
     }
-    $('#worldImport').on('click',()=>{
-        const name=$('#importName').val(), file=$('#importArchive')[0].files[0];
-        if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(name)||!file||file.size<1||file.size>33554432){status.text('Choose a valid new world name and ZIP up to 32 MiB.');return;}
-        if(window.confirm('Import this trusted world archive into a new folder?')) submitTransfer({direction:'import',world:name,archive:file,confirmed:1});
+    const uploads='{{ route('admin.nodes.omcp.instances.worlds.uploads.begin', [$node->id, $instance->id]) }}';
+    const csrf='{{ csrf_token() }}';
+    let session=null, aborter=null;
+    async function requestUpload(url,method,body,headers={},signal) {
+        const response=await fetch(url,{method,body,signal,credentials:'same-origin',headers:{'X-CSRF-TOKEN':csrf,'Accept':'application/json',...headers}});
+        if(!response.ok)throw new Error((await response.json().catch(()=>({}))).message||('Upload HTTP '+response.status));
+        return response.status===204?{}:response.json();
+    }
+    $('#cancelWorldUpload').on('click',()=>{
+        if(aborter && window.confirm('Cancel and discard this unfinished upload?')) aborter.abort();
+    });
+    $('#worldImport').on('click',async ()=>{
+        if(busy)return;
+        const world=$('#importName').val(),file=$('#importArchive')[0].files[0];
+        if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(world)||!file||!file.size||file.size>268435456){status.text('Choose a new world name and ZIP up to 256 MiB.');return;}
+        if(!window.crypto?.subtle){status.text('Secure HTTPS or loopback access is required to check file integrity.');return;}
+        if(!window.confirm('Import this ZIP into a new world directory?'))return;
+        const chunk=1048576, hashes=[];
+        busy=true;session=null;aborter=new AbortController();
+        $('.worldAction').prop('disabled',true);$('#cancelWorldUpload').prop('disabled',false);
+        const signal=aborter.signal;
+        try{
+            for(let offset=0;offset<file.size;offset+=chunk){
+                if(signal.aborted)throw new Error('Cancelled');
+                status.text('Checking file integrity · '+Math.floor(offset/file.size*100)+'%');
+                const raw=await file.slice(offset,offset+chunk).arrayBuffer();
+                const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',raw));
+                hashes.push(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join(''));
+            }
+            const info=await requestUpload(uploads,'POST',JSON.stringify({world,bytes:file.size,hashes,confirmed:true}),{'Content-Type':'application/json'},signal);
+            session=uploads+'/'+encodeURIComponent(info.id);
+            let offset=info.offset;
+            while(!info.job && offset<file.size){
+                const data=await requestUpload(session,'PUT',file.slice(offset,offset+chunk),{'Content-Type':'application/octet-stream','X-OMCP-Offset':String(offset)},signal);
+                if(!Number.isInteger(data.offset)||data.offset<=offset||data.offset>file.size)throw new Error('Unexpected server offset');
+                offset=data.offset;$('#worldProgress').val(Math.round(100*offset/file.size));status.text('Uploaded '+offset+' / '+file.size+' bytes');
+            }
+            const job=info.job||(await requestUpload(session+'/finish','POST',undefined,{},signal)).id;
+            $('#worldProgress').val(100);status.text('Import queued · '+job);
+        }catch(error){
+            if(signal.aborted && session){
+                try{await requestUpload(session,'DELETE');status.text('Upload cancelled.');}catch(e){status.text(e.message);}
+            }else status.text(signal.aborted?'Upload cancelled.':error.message+' · Select the same file to resume.');
+        }finally{
+            aborter=null;busy=false;$('#cancelWorldUpload').prop('disabled',true);$('.worldAction').not('[data-oversize="1"]').prop('disabled',false);
+        }
     });
     $('#worldRefresh').on('click',()=>submit({action:'world_list'}));
     $('#backupRefresh').on('click',()=>submit({action:'world_backup_list'}));

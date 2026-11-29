@@ -15,7 +15,7 @@ import (
  "time"
 )
 
-const transferLimit int64=32*1024*1024
+const transferLimit int64=256*1024*1024
 var transferHTTP=&http.Client{Timeout:3*time.Minute,CheckRedirect:func(*http.Request,[]*http.Request)error{return errors.New("transfer redirects disabled")}}
 
 func transferRequest(ctx context.Context,c config,j job,method string,body io.Reader,size int64,digest string)(*http.Response,error){
@@ -63,7 +63,7 @@ func exportWorld(ctx context.Context,c config,j job,dir string)error{
  list,e:=listWorldBackups(dir);if e!=nil{return e}
  var selected *worldBackup
  for i:=range list{if list[i].ID==p.BackupID&&list[i].SHA256==p.BackupSHA256{selected=&list[i];break}}
- if selected==nil||selected.Bytes>transferLimit{return errors.New("backup unavailable or exceeds 32 MiB transport limit")}
+ if selected==nil||selected.Bytes>transferLimit{return errors.New("backup unavailable or exceeds 256 MiB transport limit")}
  f,st,e:=openWorldRegular(filepath.Join(dir,p.BackupID+".zip"),transferLimit);if e!=nil{return e};defer f.Close()
  h:=sha256.New()
  if _,e=io.Copy(h,worldContextReader{ctx,f});e!=nil{return e}
