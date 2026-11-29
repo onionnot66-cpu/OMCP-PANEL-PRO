@@ -17,6 +17,7 @@ interface Reservation {
     controls_enabled: boolean;
     runtime: string | null;
     game_address: string | null;
+    sftp: { host: string; port: number; username: string; fingerprint: string } | null;
 }
 
 interface ReservationPage {
@@ -79,6 +80,13 @@ export default function OmcpReservations() {
                         ))}
                     </div>
                     {item.game_address && <p css={tw`text-sm mt-3 break-all text-neutral-200`}>Game address (operator configured): {item.game_address}</p>}
+                    {item.sftp && <div css={tw`mt-3 rounded-lg bg-neutral-900 bg-opacity-50 p-3 text-sm text-neutral-200 break-words`}>
+                        <h4 css={tw`font-semibold mb-2`}>SFTP staging</h4>
+                        <p>Host: {item.sftp.host} · Port: {item.sftp.port}</p>
+                        <p>Username: {item.sftp.username}</p>
+                        <p>Verify host key: {item.sftp.fingerprint}</p>
+                        <p css={tw`text-xs text-neutral-400 mt-2`}>Use your authorized SSH key. Upload to /incoming; download from /outgoing. Operator review is required before game import.</p>
+                    </div>}
                     {item.controls_enabled && <OmcpOwnerControls instance={item.id} />}
                 </InstanceCard>
             ))}

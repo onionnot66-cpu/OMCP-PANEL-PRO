@@ -97,6 +97,7 @@
                                     </div>
                                     @endif
                                     @if (!$instance->retirement_job_id)
+                                    <a class="btn btn-default btn-xs" href="{{ route('admin.nodes.omcp.instances.sftp', [$node->id, $instance->id]) }}">SFTP staging</a>
                                     <a class="btn btn-default btn-xs" href="{{ route('admin.nodes.omcp.instances.network', [$node->id, $instance->id]) }}">Networking</a>
                                     @endif
                                     @if (in_array($instance->runtime, ['docker', 'podman'], true) && !$instance->retirement_job_id)

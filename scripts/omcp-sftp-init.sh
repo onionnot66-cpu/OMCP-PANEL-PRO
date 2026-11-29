@@ -4,15 +4,21 @@ set -euo pipefail
 umask 077
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $EUID == 0 ]] || fail "Root setup required on a supported Linux host."
-account='' port='' key=''
+account='' instance='' port='' key=''
 while (($#)); do
   case "$1" in
     --user) (($# >= 2)) || fail "Missing user"; account=$2; shift 2 ;;
+    --instance) (($# >= 2)) || fail "Missing instance"; instance=$2; shift 2 ;;
     --port) (($# >= 2)) || fail "Missing port"; port=$2; shift 2 ;;
     --public-key) (($# >= 2)) || fail "Missing public key"; key=$2; shift 2 ;;
     *) fail "Usage: omcp-sftp-init.sh --user omcpsftp_NAME --port PORT --public-key /path/to/key.pub" ;;
   esac
 done
+if [[ -n $instance ]]; then
+  [[ -z $account && $instance =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$ ]] || fail "Provide one valid instance UUID or a dedicated user."
+  compact="${instance//-/}"
+  account="omcpsftp_${compact:0:20}"
+fi
 [[ $account =~ ^omcpsftp_[a-z0-9_]{1,20}$ ]] || fail "Use a dedicated omcpsftp_ account name."
 [[ $port =~ ^[1-9][0-9]{3,4}$ ]] && ((port >= 1024 && port <= 65535)) || fail "Use an unprivileged listener port."
 [[ -f $key && ! -L $key ]] || fail "Provide one regular Ed25519 public key file."

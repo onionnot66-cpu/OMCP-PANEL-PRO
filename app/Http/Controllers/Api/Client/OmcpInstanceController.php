@@ -13,7 +13,10 @@ class OmcpInstanceController extends Controller
         $owner = $request->user()->id;
         $page = $registry->forOwner($owner);
         $routes = \Illuminate\Support\Facades\DB::table('omcp_game_routes')->whereIn('instance_id', $page->getCollection()->pluck('id'))->get()->keyBy('instance_id');
-        $page->through(static function ($row) use ($owner, $routes) {
+        $sftp = app(\Pterodactyl\Services\Omcp\SftpAccess::class)->ownerAccess((int) $owner, $page->getCollection()->pluck('id')->all());
+        $page->through(static function ($row) use ($owner, $routes, $sftp) {
+            $access = $sftp[$row->id] ?? null;
+            $row->sftp = $access ? ['host' => $access->host, 'port' => $access->port, 'username' => $access->username, 'fingerprint' => $access->fingerprint] : null;
             $route = $routes->get($row->id);
             if ($route) {
                 $host = $route->dns_state === 'published' ? $route->hostname : $route->endpoint_host;
