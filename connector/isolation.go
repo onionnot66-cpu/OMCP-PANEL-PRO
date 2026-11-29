@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -147,7 +148,15 @@ func (r *containerRuntime) command(dir string, heap int) (*exec.Cmd, error) {
 		return nil, err
 	}
 	r.launchID = hex.EncodeToString(nonce[:])
-	return r.cmd(context.Background(), r.args(dir, heap)...), nil
+	args:=r.args(dir,heap)
+	data,err:=readPrivateFile(filepath.Join(dir,packReceiptFile),4096)
+	if err==nil{
+		var p installedPack
+		if json.Unmarshal(data,&p)!=nil || p.Base.Image!=r.image{return nil,errors.New("modpack Java image differs from approved installation")}
+		entry,err:=p.launchPath();if err!=nil{return nil,err}
+		if entry!="server.jar"{args=append(args[:len(args)-3],"@"+entry,"nogui")}
+	}else if !os.IsNotExist(err){return nil,err}
+	return r.cmd(context.Background(), args...), nil
 }
 
 func (r *containerRuntime) reportLimits(report map[string]any) {

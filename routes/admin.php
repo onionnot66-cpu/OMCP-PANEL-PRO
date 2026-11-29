@@ -168,6 +168,7 @@ Route::group(['prefix' => 'nodes'], function () {
     Route::get('/view/{node:id}/omcp/instances/{instance}/modpacks', [Admin\Nodes\OmcpModpackController::class, 'index'])->whereUuid('instance')->name('admin.nodes.omcp.instances.modpacks');
     Route::get('/view/{node:id}/omcp/instances/{instance}/modpacks/catalog', [Admin\Nodes\OmcpModpackController::class, 'catalog'])->whereUuid('instance')->middleware('throttle:10,1')->name('admin.nodes.omcp.instances.modpacks.catalog');
     Route::post('/view/{node:id}/omcp/instances/{instance}/modpacks', [Admin\Nodes\OmcpModpackController::class, 'stage'])->whereUuid('instance')->middleware('throttle:5,1')->name('admin.nodes.omcp.instances.modpacks.stage');
+    Route::post('/view/{node:id}/omcp/instances/{instance}/modpacks/install', [Admin\Nodes\OmcpModpackController::class, 'install'])->whereUuid('instance')->middleware('throttle:5,1')->name('admin.nodes.omcp.instances.modpacks.install');
     Route::get('/view/{node:id}/omcp/instances/{instance}/versions', [Admin\Nodes\OmcpVersionController::class, 'index'])->whereUuid('instance')->name('admin.nodes.omcp.instances.versions');
     Route::post('/view/{node:id}/omcp/instances/{instance}/versions', [Admin\Nodes\OmcpVersionController::class, 'action'])->whereUuid('instance')->middleware('throttle:5,1')->name('admin.nodes.omcp.instances.versions.action');
     Route::get('/view/{node:id}/omcp/instances/{instance}/network', [Admin\Nodes\OmcpNetworkController::class, 'index'])->whereUuid('instance')->name('admin.nodes.omcp.instances.network');

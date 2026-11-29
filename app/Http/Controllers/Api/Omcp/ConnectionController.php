@@ -38,7 +38,7 @@ class ConnectionController extends Controller
         $data = $request->validate([
             'node_id' => 'required|integer|min:1',
             'runtime' => 'sometimes|in:none,native,podman,docker',
-            'capabilities' => 'required|array:os,arch,cpus,root,docker_cli,systemd_cli,java_cli,native_enabled,native_provision,native_console_input,fleet_enabled,fleet_provision,fleet_files,fleet_console_input,fleet_retire,fleet_owner_controls,fleet_plugins,fleet_worlds,fleet_versions,fleet_modpacks,fleet_live_console',
+            'capabilities' => 'required|array:os,arch,cpus,root,docker_cli,systemd_cli,java_cli,native_enabled,native_provision,native_console_input,fleet_enabled,fleet_provision,fleet_files,fleet_console_input,fleet_retire,fleet_owner_controls,fleet_plugins,fleet_worlds,fleet_versions,fleet_modpacks,fleet_modpack_install,fleet_live_console',
             'capabilities.os' => 'required|string|max:32',
             'capabilities.arch' => 'required|string|max:32',
             'capabilities.cpus' => 'required|integer|min:1|max:65536',
@@ -58,6 +58,7 @@ class ConnectionController extends Controller
             'capabilities.fleet_plugins' => 'sometimes|boolean',
             'capabilities.fleet_worlds' => 'sometimes|boolean',
             'capabilities.fleet_versions' => 'sometimes|boolean',
+            'capabilities.fleet_modpack_install' => 'sometimes|boolean',
             'capabilities.fleet_modpacks' => 'sometimes|boolean',
             'capabilities.fleet_live_console' => 'sometimes|boolean',
             'fleet_console' => 'sometimes|array|max:32',

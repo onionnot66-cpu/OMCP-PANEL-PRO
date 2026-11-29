@@ -1,5 +1,18 @@
-# Modpack staging (not installation)
+# Modrinth server packs
 
-Admin > Nodes > OMCP instances > Modpack staging. Enable --allow-fleet-modpacks on a trusted rootless container fleet. Search Modrinth by the reserved Minecraft release and Fabric, Forge, NeoForge or Quilt. Choose a stable .mrpack with a provider SHA-512. The connector re-fetches exact metadata from Modrinth, downloads at most 64 MiB from its fixed CDN, verifies size and SHA-512, checks the bounded archive paths and modrinth.index.json, and reports loader version, required/optional/client-only file counts and listed server download bytes. The private staging archive .omcp-staged-pack-<instance UUID>.mrpack is outside the mounted game directory. One archive per instance; archive or remove it locally before another selection. No third-party mod URLs are fetched. No overrides extracted. No loader installed. No existing server data changed.
+An administrator can search compatible releases, stage a specific SHA-512, review the loader and install into a fresh reservation. Select a rootless Docker or Podman node. The connector verifies each required index file against its declared size and SHA-512, skips optional and client-only downloads, then applies common and server-specific overrides. Supported content paths are mods/*.jar, config/ and defaultconfigs/. Required files must have an HTTPS download on cdn.modrinth.com. Unsupported server paths or origins stop the installation. World directories, startup scripts and server.properties cannot be supplied by the pack.
 
-Actual modpack installation requires separate loader bootstrap, per-file download verification, safe extraction and a fresh runtime with appropriate Java. Do not use staging as evidence of compatibility or safety. Fixture tests do not prove live provider downloads.
+## Operator configuration
+
+Enable `--allow-fleet-modpacks --fleet-modpack-bases /srv/omcp-loader-bases`. The bases directory must belong to the connector account, have mode 0700, and be separate from the fleet. Each supported combination has two operator-provided files:
+
+```text
+<base>/<fabric|forge|neoforge|quilt>/<minecraft-version>/<exact-loader-version>.zip
+<base>/<fabric|forge|neoforge|quilt>/<minecraft-version>/<exact-loader-version>.json
+```
+
+Prepare the ZIP with the official server loader in a separate build environment. Include its required runtime libraries. Use a private, mode-0600 JSON profile containing `sha256` (the complete base archive), `java_image` (the exact locally approved sha256 image ID) and `launch`. Fabric and Quilt bases can use `jar` with the launcher at server.jar. For modern Forge or NeoForge choose `forge_args` or `neoforge_args` with the generated unix_args.txt in the standard libraries tree. Ensure the approved image contains the Java version required by the base. The connector never runs a loader installer on the host or selects an image supplied by a modpack.
+
+The pack index selects the exact loader version. A missing base, image mismatch, unsupported dependency declaration or checksum failure aborts the operation. Archive paths and expanded sizes are bounded. The local build uses at most 2 GiB of expanded data or the smaller reservation disk budget, plus the staged input archive. Provision disk capacity separately for operating-system and filesystem overhead.
+
+Installation requires explicit EULA acceptance. Files are assembled outside the runtime mount. Publication requires exclusive creation of the new instance directory. A partial publication retains .omcp-pack-incomplete and blocks startup. Inspect and archive that directory locally before retrying. Re-staging replaces the review artifact only. Existing-world migration, in-place pack updates and automatic distribution of loader bases remain open.

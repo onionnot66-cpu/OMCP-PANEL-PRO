@@ -50,6 +50,11 @@ type packReport struct{
 func inspectModpack(path,minecraft,loader,digest string)(packReport,error){
  var out packReport
  z,e:=zip.OpenReader(path);if e!=nil{return out,e};defer z.Close()
+ return inspectPackReader(&z.Reader,minecraft,loader,digest)
+}
+
+func inspectPackReader(z *zip.Reader,minecraft,loader,digest string)(packReport,error){
+ var out packReport
  if len(z.File)>10000{return out,errors.New("too many pack archive entries")}
  seen:=map[string]bool{};var index *zip.File;var expanded uint64
  for _,f:=range z.File{
@@ -102,7 +107,7 @@ func(f *fleet) modpackJob(ctx context.Context,j job)(bool,string){
  if !instanceIDPattern.MatchString(p.InstanceID)||!hasString(modpackLoaders,p.ModpackLoader){return false,"invalid pack target"}
  ctx,cancel:=context.WithTimeout(ctx,3*time.Minute);defer cancel()
  dest:=filepath.Join(f.root,".omcp-staged-pack-"+p.InstanceID+".mrpack")
- if _,e:=os.Lstat(dest);!os.IsNotExist(e){return false,"staged package exists; archive or remove it locally before selecting another"}
+ // The digest in the install request binds it to the exact reviewed stage.
  v,e:=readPluginVersion(ctx,p);if e!=nil{return false,e.Error()}
  src,e:=selectModpackFile(v,p);if e!=nil{return false,e.Error()}
  body,e:=pluginGet(ctx,src.URL,"cdn.modrinth.com");if e!=nil{return false,e.Error()};defer body.Close()
@@ -114,8 +119,7 @@ func(f *fleet) modpackJob(ctx context.Context,j job)(bool,string){
  if n!=src.Size||hex.EncodeToString(h.Sum(nil))!=p.PluginSHA512{return false,"pack checksum or size mismatch"}
  report,e:=inspectModpack(tmp.Name(),p.Version,p.ModpackLoader,p.PluginSHA512);if e!=nil{return false,e.Error()}
  if e=ctx.Err();e!=nil{return false,e.Error()}
- if e=os.Link(tmp.Name(),dest);e!=nil{return false,e.Error()}
- if e=os.Remove(tmp.Name());e!=nil{return false,e.Error()}
+ if e=os.Rename(tmp.Name(),dest);e!=nil{return false,e.Error()}
  if e=syncDirectory(f.root);e!=nil{return false,e.Error()}
  b,e:=json.Marshal(report);if e!=nil{return false,e.Error()}
  return true,string(b)

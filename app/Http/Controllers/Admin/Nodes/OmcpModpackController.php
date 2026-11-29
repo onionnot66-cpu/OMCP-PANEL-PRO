@@ -36,6 +36,18 @@ class OmcpModpackController extends Controller
         return response()->json($result)->header('Cache-Control', 'no-store');
     }
 
+    public function install(Request $request, Node $node, string $instance, InstanceRegistry $registry, JobService $jobs)
+    {
+        $this->instance($node, $instance);
+        $data = $request->validate([
+            'modpack_loader' => 'required|in:fabric,forge,neoforge,quilt',
+            'plugin_sha512' => ['required', 'regex:/\A[a-f0-9]{128}\z/'],
+            'accept_eula' => 'required|accepted',
+        ]);
+        $id = $registry->dispatch($node->id, $instance, 'modpack_install', true, $jobs, $data);
+        return response()->json(['id' => $id], 202)->header('Cache-Control', 'no-store');
+    }
+
     public function stage(Request $request, Node $node, string $instance, InstanceRegistry $registry, JobService $jobs)
     {
         $this->instance($node, $instance);

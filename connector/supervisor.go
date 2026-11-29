@@ -67,9 +67,10 @@ func(s *supervisor) running()bool{
 
 func(s *supervisor) start()error{
  if s.running(){return nil}
- jar:=filepath.Join(s.dir,"server.jar")
- info,err:=os.Lstat(jar)
- if err!=nil || !info.Mode().IsRegular(){return errors.New("trusted server.jar missing")}
+ if _,err:=os.Lstat(filepath.Join(s.dir,packIncomplete));!os.IsNotExist(err){return errors.New("incomplete pack installation requires recovery")}
+ if _,err:=os.Lstat(filepath.Join(s.dir,packReceiptFile));os.IsNotExist(err){
+  info,err:=os.Lstat(filepath.Join(s.dir,"server.jar"));if err!=nil || !info.Mode().IsRegular(){return errors.New("trusted server.jar missing")}
+ }else if err!=nil || s.backend==nil || s.backend.name()=="native"{return errors.New("modpack requires its configured container runtime")}
  if s.backend==nil{return errors.New("runtime not configured")}
  if err:=s.backend.requireAbsent();err!=nil{return err}
  cmd,err:=s.backend.command(s.dir,s.memory)

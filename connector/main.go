@@ -102,11 +102,13 @@ func run() error {
  allowPlugins:=flag.Bool("allow-fleet-plugins",false,"enable offline trusted admin Modrinth plugin management on container fleets")
  allowWorlds:=flag.Bool("allow-fleet-worlds",false,"enable offline trusted admin world backups and restore on container fleets")
  allowVersions:=flag.Bool("allow-fleet-versions",false,"enable offline trusted admin same-software version upgrades")
+ packBases:=flag.String("fleet-modpack-bases","","private approved loader bases directory for fresh modpack installations")
  allowModpacks:=flag.Bool("allow-fleet-modpacks",false,"enable admin verified modpack archive staging (not installation)")
  allowLiveConsole:=flag.Bool("allow-fleet-live-console",false,"send bounded trusted fleet console snapshots for explicitly granted owners")
  flag.Parse()
  backend,err:=selectRuntime(*selectedRuntime,*trustedDir!="",*fleetRoot!="",*fleetImage,*imageID);if err!=nil{return err}
  if *allowLiveConsole && !*allowOwnerControls{return errors.New("live console requires trusted owner controls")}
+ if *packBases!="" && !*allowModpacks{return errors.New("loader bases require --allow-fleet-modpacks")}
  if *allowModpacks && (backend!="docker" && backend!="podman"){return errors.New("modpack staging requires a container fleet")}
  if *allowVersions && (backend!="docker" && backend!="podman"){return errors.New("version management requires a container fleet")}
  if *allowWorlds && (backend!="docker" && backend!="podman"){return errors.New("world management requires a container fleet")}
@@ -159,6 +161,14 @@ func run() error {
   multi.allowWorlds=*allowWorlds
   multi.allowVersions=*allowVersions
   multi.allowModpacks=*allowModpacks
+  if *packBases!=""{
+   base,err:=filepath.EvalSymlinks(*packBases);if err!=nil{return err}
+   base,err=filepath.Abs(base);if err!=nil{return err}
+   info,err:=os.Stat(base);if err!=nil || !info.IsDir() || info.Mode().Perm()&0077!=0 || info.Sys().(*syscall.Stat_t).Uid!=uint32(os.Geteuid()){return errors.New("loader bases require a private operator directory")}
+   if err=outsideGameDir(multi.root,base);err!=nil{return errors.New("loader bases must be outside the fleet")}
+   if err=outsideGameDir(base,multi.root);err!=nil{return errors.New("loader bases must be separate from fleet storage")}
+   multi.packBases=base
+  }
   multi.allowLiveConsole=*allowLiveConsole
   multi.transferConfig=c
   for _,s:=range multi.servers{s.allowFiles=*allowFiles}

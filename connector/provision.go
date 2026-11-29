@@ -12,6 +12,7 @@ import (
 )
 
 type jobPayload struct {
+ DiskMiB int64 `json:"disk_mib"`
  OwnerControl bool `json:"owner_control"`
  World string `json:"world"`
  BackupID string `json:"backup_id"`
