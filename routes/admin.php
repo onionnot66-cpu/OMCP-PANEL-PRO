@@ -65,6 +65,9 @@ Route::group(['prefix' => 'databases'], function () {
 |
 */
 Route::group(['prefix' => 'settings'], function () {
+    Route::get('/marketplace', [Admin\Settings\MarketplaceController::class, 'index'])->name('admin.settings.marketplace');
+    Route::post('/marketplace/import', [Admin\Settings\MarketplaceController::class, 'import'])->middleware('throttle:10,1')->name('admin.settings.marketplace.import');
+    Route::post('/marketplace/packages/{id}', [Admin\Settings\MarketplaceController::class, 'change'])->middleware('throttle:30,1')->name('admin.settings.marketplace.change');
     Route::get('/appearance', [Admin\Settings\AppearanceController::class, 'index'])->name('admin.settings.appearance');
     Route::put('/appearance', [Admin\Settings\AppearanceController::class, 'update'])->name('admin.settings.appearance.update');
     Route::get('/', [Admin\Settings\IndexController::class, 'index'])->name('admin.settings');

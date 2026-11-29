@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Server } from '@/api/server/getServer';
 import getServers from '@/api/getServers';
+import MarketplaceLinks from '@/components/dashboard/MarketplaceLinks';
 import OmcpReservations from '@/components/dashboard/OmcpReservations';
 import ServerRow from '@/components/dashboard/ServerRow';
 import Spinner from '@/components/elements/Spinner';
@@ -17,10 +18,10 @@ import Pagination from '@/components/elements/Pagination';
 import { useLocation } from 'react-router-dom';
 
 const WorkspaceHero = styled.section`
-    background: radial-gradient(ellipse at 90% 0%, rgba(118, 85, 215, .32), transparent 62%),
-        linear-gradient(130deg, #232038, #181827);
+    background: radial-gradient(ellipse at 90% 0%, var(--omcp-secondary), transparent 65%), var(--omcp-surface);
+    color: var(--omcp-text);
     border: 1px solid rgba(167, 139, 250, .22);
-    border-radius: 20px;
+    border-radius: var(--omcp-radius, 20px);
     padding: 24px;
     margin-bottom: 24px;
     box-shadow: 0 10px 30px rgba(0,0,0,.18);
@@ -68,10 +69,10 @@ export default () => {
     return (
         <PageContentBlock title={'Dashboard'} showFlashKey={'dashboard'}>
             <WorkspaceHero aria-label="OMCP workspace">
-                <p css={tw`uppercase tracking-widest text-xs text-neutral-400 font-semibold mb-2`}>OMCP / Control center</p>
-                <h1 css={tw`text-2xl sm:text-3xl font-semibold text-white mb-2`}>Your game servers</h1>
-                <p css={tw`text-sm text-neutral-300 max-w-xl`}>Manage your server reservations and existing game servers from one workspace.</p>
+                <h1 css={tw`text-2xl sm:text-3xl font-semibold mb-2`}>Your game servers</h1>
+                <p css={tw`text-sm max-w-xl`}>Manage your server reservations and existing game servers from one workspace.</p>
             </WorkspaceHero>
+            <MarketplaceLinks />
             <OmcpReservations />
             <h2 css={tw`text-lg font-semibold text-neutral-100 mt-8 mb-3`}>Legacy servers</h2>
             {rootAdmin && (

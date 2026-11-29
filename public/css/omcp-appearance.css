@@ -37,3 +37,4 @@ html[data-omcp-mode] body {font-family:var(--omcp-font);background-color:var(--o
 }
 @media(max-width:599px){.omcp-brand .omcp-brand-name{display:none}.omcp-navigation{padding-inline:.4rem}}
 @media(prefers-reduced-motion:reduce){html[data-omcp-mode]{--omcp-animation:0ms!important}.omcp-login-video{display:none}}
+.omcp-addon-links {display:flex;flex-wrap:wrap;gap:.65rem;margin:1rem 0}.omcp-addon-links a {padding:.55rem .9rem;border-radius:var(--omcp-radius);color:var(--omcp-text);background:var(--omcp-surface);border:1px solid var(--omcp-line)}
