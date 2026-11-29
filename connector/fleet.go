@@ -116,6 +116,7 @@ func(f *fleet) execute(ctx context.Context,j job)(bool,string){
  case "instance.version_change","instance.version_inspect":return f.versionJob(ctx,s,j)
  case "instance.world_list","instance.world_backup_list","instance.world_backup","instance.world_restore","instance.world_activate","instance.world_import","instance.world_export","instance.world_sftp_import","instance.world_sftp_export":return f.worldJob(ctx,s,j)
  case "instance.plugin_list","instance.plugin_install","instance.plugin_enable","instance.plugin_disable","instance.plugin_delete":return f.pluginJob(ctx,s,j)
+ case "instance.file_tree_import","instance.file_tree_export":return f.binaryFileJob(ctx,s,j)
  case "instance.file_tree_list","instance.file_tree_stat","instance.file_tree_read","instance.file_tree_write","instance.file_tree_mkdir","instance.file_tree_delete","instance.file_tree_rename":return f.advancedFileJob(ctx,s,j)
  case "instance.files","instance.file_read","instance.file_write","instance.file_delete","instance.property":return s.fileJob(j)
  case "instance.install","instance.start","instance.stop","instance.restart","instance.kill","instance.status","instance.console","instance.metrics","instance.command":

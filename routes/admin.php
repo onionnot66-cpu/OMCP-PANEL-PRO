@@ -168,6 +168,8 @@ Route::group(['prefix' => 'nodes'], function () {
     Route::post('/view/{node:id}/allocation/alias', [Admin\NodesController::class, 'allocationSetAlias'])->name('admin.nodes.view.allocation.setAlias');
     Route::get('/view/{node:id}/omcp/instances', [Admin\Nodes\OmcpInstanceController::class, 'index'])->name('admin.nodes.omcp.instances');
     Route::post('/view/{node:id}/omcp/instances', [Admin\Nodes\OmcpInstanceController::class, 'store'])->middleware('throttle:10,1')->name('admin.nodes.omcp.instances.store');
+    Route::post('/view/{node:id}/omcp/instances/{instance}/files/transfer', [Admin\Nodes\OmcpInstanceController::class, 'fileTransfer'])->whereUuid('instance')->middleware('throttle:5,1')->name('admin.nodes.omcp.instances.files.transfer');
+    Route::get('/view/{node:id}/omcp/instances/{instance}/files/transfer/{job}', [Admin\Nodes\OmcpInstanceController::class, 'fileDownload'])->whereUuid('instance')->whereUuid('job')->middleware('throttle:10,1')->name('admin.nodes.omcp.instances.files.download');
     Route::post('/view/{node:id}/omcp/instances/{instance}/files', [Admin\Nodes\OmcpInstanceController::class, 'files'])->whereUuid('instance')->middleware('throttle:10,1')->name('admin.nodes.omcp.instances.files');
     Route::post('/view/{node:id}/omcp/instances/{instance}/action', [Admin\Nodes\OmcpInstanceController::class, 'action'])->whereUuid('instance')->middleware('throttle:10,1')->name('admin.nodes.omcp.instances.action');
     Route::get('/view/{node:id}/omcp/instances/{instance}/modpacks', [Admin\Nodes\OmcpModpackController::class, 'index'])->whereUuid('instance')->name('admin.nodes.omcp.instances.modpacks');

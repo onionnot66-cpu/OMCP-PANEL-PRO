@@ -131,7 +131,7 @@ func pollJob(ctx context.Context, c config, execute jobExecutor) error {
 	}
 	// A panel predating renewal returns no TTL. Keep its existing hard limit.
 	expires := start.Add(2 * time.Minute)
-	if j.Action == "native.install" || j.Action == "instance.install" || j.Action == "instance.world_full_backup" || j.Action == "instance.world_full_restore" || j.Action == "instance.world_backup" || j.Action == "instance.world_restore" || j.Action == "instance.world_import" || j.Action == "instance.world_export" || j.Action == "instance.world_sftp_import" || j.Action == "instance.world_sftp_export" || j.Action == "instance.version_change" || j.Action == "instance.version_inspect" || j.Action == "instance.modpack_stage" || j.Action == "instance.modpack_install" {
+	if j.Action == "native.install" || j.Action == "instance.install" || j.Action == "instance.file_tree_import" || j.Action == "instance.file_tree_export" || j.Action == "instance.world_full_backup" || j.Action == "instance.world_full_restore" || j.Action == "instance.world_backup" || j.Action == "instance.world_restore" || j.Action == "instance.world_import" || j.Action == "instance.world_export" || j.Action == "instance.world_sftp_import" || j.Action == "instance.world_sftp_export" || j.Action == "instance.version_change" || j.Action == "instance.version_inspect" || j.Action == "instance.modpack_stage" || j.Action == "instance.modpack_install" {
 		expires = start.Add(20 * time.Minute)
 	}
 	if j.LeaseSeconds > 0 {

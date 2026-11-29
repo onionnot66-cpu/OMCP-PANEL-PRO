@@ -69,7 +69,7 @@ class InstanceRegistry
 
     public function dispatch(int $nodeId, string $id, string $action, bool $acceptEula, JobService $jobs, array $extra = [], ?int $ownerId = null): string
     {
-        abort_unless(in_array($action, ['install', 'start', 'stop', 'restart', 'kill', 'status', 'console', 'metrics', 'file_tree_list', 'file_tree_stat', 'file_tree_read', 'file_tree_write', 'file_tree_mkdir', 'file_tree_delete', 'file_tree_rename', 'files', 'file_read', 'file_write', 'file_delete', 'property', 'command', 'retire', 'plugin_list', 'plugin_install', 'plugin_enable', 'plugin_disable', 'plugin_delete', 'world_full_backup_list', 'world_full_backup', 'world_full_restore', 'world_list', 'world_backup_list', 'world_backup', 'world_restore', 'world_activate', 'world_import', 'world_export', 'world_sftp_import', 'world_sftp_export', 'version_change', 'version_inspect', 'modpack_stage', 'modpack_install'], true), 422);
+        abort_unless(in_array($action, ['install', 'start', 'stop', 'restart', 'kill', 'status', 'console', 'metrics', 'file_tree_import', 'file_tree_export', 'file_tree_list', 'file_tree_stat', 'file_tree_read', 'file_tree_write', 'file_tree_mkdir', 'file_tree_delete', 'file_tree_rename', 'files', 'file_read', 'file_write', 'file_delete', 'property', 'command', 'retire', 'plugin_list', 'plugin_install', 'plugin_enable', 'plugin_disable', 'plugin_delete', 'world_full_backup_list', 'world_full_backup', 'world_full_restore', 'world_list', 'world_backup_list', 'world_backup', 'world_restore', 'world_activate', 'world_import', 'world_export', 'world_sftp_import', 'world_sftp_export', 'version_change', 'version_inspect', 'modpack_stage', 'modpack_install'], true), 422);
         if ($ownerId !== null) {
             abort_unless(in_array($action, ['start', 'stop', 'restart', 'status', 'metrics', 'console', 'command'], true), 422);
         }
@@ -124,7 +124,7 @@ class InstanceRegistry
             }
             if (str_starts_with($action, 'file_tree_')) {
                 abort_unless(in_array($backend, ['docker', 'podman'], true), 409, 'Advanced files require an isolated fleet.');
-                abort_if($node->isUnderMaintenance() && !in_array($action, ['file_tree_list', 'file_tree_stat', 'file_tree_read'], true), 409, 'Node is in maintenance.');
+                abort_if($node->isUnderMaintenance() && !in_array($action, ['file_tree_list', 'file_tree_stat', 'file_tree_read', 'file_tree_export'], true), 409, 'Node is in maintenance.');
             }
             if (str_starts_with($action, 'world_sftp_')) {
                 abort_unless(DB::table('omcp_sftp_access')->where('instance_id', $id)->where('owner_id', $instance->owner_id)->exists(), 409, 'Current owner SFTP staging registration required.');
@@ -163,7 +163,7 @@ class InstanceRegistry
                     'requester_id' => $ownerId, 'instance_id' => $id, 'control_grant_id' => $instance->control_grant_id,
                 ]);
             }
-            if (in_array($action, ['install', 'start', 'restart', 'file_tree_write', 'file_tree_delete', 'file_tree_rename', 'file_tree_mkdir', 'file_write', 'file_delete', 'property', 'plugin_install', 'plugin_enable', 'plugin_disable', 'plugin_delete', 'world_full_backup', 'world_full_restore', 'world_backup', 'world_restore', 'world_activate', 'world_import', 'world_sftp_import', 'modpack_stage', 'modpack_install'], true)) {
+            if (in_array($action, ['install', 'start', 'restart', 'file_tree_import', 'file_tree_write', 'file_tree_delete', 'file_tree_rename', 'file_tree_mkdir', 'file_write', 'file_delete', 'property', 'plugin_install', 'plugin_enable', 'plugin_disable', 'plugin_delete', 'world_full_backup', 'world_full_restore', 'world_backup', 'world_restore', 'world_activate', 'world_import', 'world_sftp_import', 'modpack_stage', 'modpack_install'], true)) {
                 DB::table('omcp_instances')->where('id', $id)->update(['runtime_requested_at' => now()]);
             }
             if ($action === 'retire') {

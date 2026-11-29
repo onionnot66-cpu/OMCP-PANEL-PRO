@@ -201,6 +201,14 @@
         <textarea id="omcpTreeText" class="form-control" rows="8" spellcheck="false"></textarea>
         <button class="btn btn-primary omcpTreeAction" type="button" data-action="write">Save inspected text file</button>
         <button class="btn btn-default omcpTreeAction" type="button" data-action="new">Create text file</button>
+        <hr>
+        <label for="omcpTreeBinary">Binary file transfer (up to 32 MiB)</label>
+        <input type="file" id="omcpTreeBinary">
+        <p>Enter the destination path above, including the new filename. Upload never overwrites. Inspect an existing file before exporting it.</p>
+        <button type="button" class="btn btn-primary omcpTreeTransfer" data-direction="import">Upload new file</button>
+        <button type="button" class="btn btn-default omcpTreeTransfer" data-direction="export">Download inspected file</button>
+        <progress id="omcpTreeProgress" max="100" value="0" style="width:100%;margin-top:8px"></progress>
+        <div id="omcpTreeDownload"></div>
         <pre id="omcpTreeStatus" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </div>
 </div>
@@ -358,6 +366,44 @@
                     }).fail(xhr=>{status.text(xhr.responseJSON?.message || 'File operation rejected.');finish();});
             }
             $('.omcpTreeAction').on('click', function () {submit($(this).data('action'));});
+            $('.omcpTreeTransfer').on('click', function () {
+                if (busy) return;
+                const direction=$(this).data('direction'), url=$('#fleetFileInstance').val(), name=path.val();
+                if (!url || !name) {status.text('Choose a server-relative file path.');return;}
+                const body=new FormData();
+                body.append('direction',direction);body.append('file',name);body.append('confirmed','1');
+                if(direction==='import'){
+                    const file=$('#omcpTreeBinary')[0].files[0];
+                    if(!file||!file.size||file.size>33554432){status.text('Choose a nonempty file up to 32 MiB.');return;}
+                    if(!window.confirm('Upload a new file to '+name+'? Existing files will not be overwritten.'))return;
+                    body.append('upload',file);
+                }else{
+                    if(!inspected||inspected.url!==url||inspected.name!==name||!/^[a-f0-9]{64}$/.test(inspected.sha256)){status.text('Inspect the exact regular file first.');return;}
+                    body.append('expected',inspected.sha256);
+                }
+                busy=true;const controls=$('#omcpTree input, #omcpTree textarea, .omcpTreeAction, .omcpTreeEntry, .omcpTreeTransfer, #fleetFileInstance').prop('disabled',true);
+                const progress=$('#omcpTreeProgress').val(0), download=$('#omcpTreeDownload').empty();
+                const finish=()=>{busy=false;controls.prop('disabled',false);};
+                status.text('Submitting verified file transfer...');
+                $.ajax({method:'POST',url:url+'/transfer',data:body,processData:false,contentType:false,dataType:'json',headers:{'X-CSRF-TOKEN':'{{ csrf_token() }}'},
+                    xhr:function(){const xhr=$.ajaxSettings.xhr();if(xhr.upload)xhr.upload.addEventListener('progress',e=>{if(e.lengthComputable)progress.val(Math.round(100*e.loaded/e.total));});return xhr;}
+                }).done(data=>{
+                    let attempts=0;
+                    const resultUrl='{{ route('admin.nodes.omcp.diagnostic.result', [$node->id, 'JOB_ID']) }}'.replace('JOB_ID',encodeURIComponent(data.id));
+                    function poll(){
+                        $.getJSON(resultUrl).done(job=>{
+                            status.text(job.state+': '+(job.result||''));
+                            if(['queued','running'].includes(job.state)&&++attempts<300){setTimeout(poll,4000);return;}
+                            if(job.state==='succeeded'){
+                                progress.val(100);
+                                if(direction==='export') $('<a>').addClass('btn btn-success').attr('href',url+'/transfer/'+encodeURIComponent(data.id)).text('Download verified file (expires in one hour)').appendTo(download);
+                                inspected=null;page=null;
+                            }
+                            finish();
+                        }).fail(()=>{status.text('Transfer result unavailable.');finish();});
+                    }poll();
+                }).fail(xhr=>{status.text(xhr.responseJSON?.message||'File transfer rejected.');finish();});
+            });
         })();
         $('.omcpInstanceAction').on('click', function () {
             const action = $(this).data('action');

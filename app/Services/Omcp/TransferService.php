@@ -88,10 +88,10 @@ class TransferService
         abort_if(count($entries) + count($staged) >= self::SLOTS || DB::table('omcp_transfers')->count() >= self::SLOTS, 409, 'Transfer spool full. Run omcp:transfers:prune after expiry.');
     }
 
-    public function queue(int $node, string $instance, string $direction, array $extra, $source = null): string
+    public function queue(int $node, string $instance, string $direction, array $extra, $source = null, string $kind = 'world'): string
     {
-        abort_unless(in_array($direction, ['import', 'export'], true), 422);
-        return $this->locked(function ($root) use ($node, $instance, $direction, $extra, $source) {
+        abort_unless(in_array($direction, ['import', 'export'], true) && in_array($kind, ['world', 'file_tree'], true), 422);
+        return $this->locked(function ($root) use ($node, $instance, $direction, $extra, $source, $kind) {
             $this->capacity($root);
             $temp = $published = null;
             try {
@@ -99,11 +99,12 @@ class TransferService
                 if ($direction === 'import') {
                     abort_unless(is_resource($source), 422, 'ZIP file required.');
                     [$temp, $bytes, $sha] = $this->stage($root, $source);
+                    abort_if($kind === 'file_tree' && $bytes > 33554432, 422, 'File transfer exceeds 32 MiB.');
                     $extra['transfer_bytes'] = $bytes;
                     $extra['transfer_sha256'] = $sha;
                 }
-                return DB::transaction(function () use ($root, $node, $instance, $direction, $extra, $temp, $bytes, $sha, &$published) {
-                    $id = $this->registry->dispatch($node, $instance, 'world_' . $direction, false, $this->jobs, $extra);
+                return DB::transaction(function () use ($root, $node, $instance, $direction, $extra, $temp, $bytes, $sha, $kind, &$published) {
+                    $id = $this->registry->dispatch($node, $instance, $kind . '_' . $direction, false, $this->jobs, $extra);
                     if ($temp !== null) {
                         $dest = $this->path($root, $id);
                         abort_unless(!file_exists($dest) && !is_link($dest) && rename($temp, $dest), 503, 'Transfer publication failed.');
@@ -131,11 +132,14 @@ class TransferService
 
     private function nodeRecord(int $node, string $credential, string $id, string $lease, string $direction): object
     {
-        $payload = $this->jobs->authorizeTransfer($node, $credential, $id, $lease, 'instance.world_' . $direction);
+        $action = DB::table('omcp_jobs')->where('id', $id)->where('node_id', $node)->value('action');
+        abort_unless(in_array($action, ['instance.world_' . $direction, 'instance.file_tree_' . $direction], true), 403);
+        $payload = $this->jobs->authorizeTransfer($node, $credential, $id, $lease, $action);
         $row = DB::table('omcp_transfers')->where('job_id', $id)->where('node_id', $node)
             ->where('direction', $direction)->where('expires_at', '>', now())->first();
         abort_unless($row && ($payload['instance_id'] ?? null) === $row->instance_id, 404);
-        $row->expected_sha256 = $direction === 'export' ? ($payload['backup_sha256'] ?? null) : ($payload['transfer_sha256'] ?? null);
+        $row->binary_file = str_starts_with($action, 'instance.file_tree_');
+        $row->expected_sha256 = $direction === 'export' ? ($payload[$row->binary_file ? 'expected' : 'backup_sha256'] ?? null) : ($payload['transfer_sha256'] ?? null);
         return $row;
     }
 
@@ -145,6 +149,7 @@ class TransferService
         $this->locked(function ($root) use ($node, $credential, $id, $lease, $size, $sha, $source) {
             $row = $this->nodeRecord($node, $credential, $id, $lease, 'export');
             abort_unless(is_string($row->expected_sha256) && hash_equals($row->expected_sha256, $sha), 422, 'Export differs from selected backup digest.');
+            abort_if($row->binary_file && $size > 33554432, 422, 'File transfer exceeds 32 MiB.');
             $dest = $this->path($root, $id);
             if ($row->state === 'ready') {
                 abort_unless((int) $row->bytes === $size && hash_equals($row->sha256, $sha) && is_file($dest) && !is_link($dest)
@@ -175,8 +180,9 @@ class TransferService
         $path = $this->path($this->root(), $row->job_id);
         abort_unless($row->state === 'ready' && is_file($path) && !is_link($path) && filesize($path) === (int) $row->bytes
             && hash_equals($row->sha256, hash_file('sha256', $path) ?: ''), 409, 'Transfer not ready or corrupt.');
-        return response()->download($path, 'omcp-world-' . $row->job_id . '.zip', [
-            'Content-Type' => 'application/zip', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+        $binary = !empty($row->binary_file);
+        return response()->download($path, $binary ? 'omcp-file-' . $row->job_id . '.bin' : 'omcp-world-' . $row->job_id . '.zip', [
+            'Content-Type' => $binary ? 'application/octet-stream' : 'application/zip', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
             'X-OMCP-SHA256' => $row->sha256,
         ]);
     }
@@ -186,13 +192,14 @@ class TransferService
         return $this->download($this->nodeRecord($node, $credential, $id, $lease, 'import'));
     }
 
-    public function downloadExport(int $node, string $instance, string $id)
+    public function downloadExport(int $node, string $instance, string $id, string $kind = 'world')
     {
         $row = DB::table('omcp_transfers as t')->join('omcp_jobs as j', 'j.id', '=', 't.job_id')
             ->where('t.job_id', $id)->where('t.node_id', $node)->where('t.instance_id', $instance)
             ->where('t.direction', 'export')->where('t.expires_at', '>', now())
-            ->where('j.state', 'succeeded')->select('t.*')->first();
+            ->where('j.state', 'succeeded')->where('j.action', 'instance.' . $kind . '_export')->select('t.*')->first();
         abort_unless($row, 404);
+        $row->binary_file = $kind === 'file_tree';
         return $this->download($row);
     }
 

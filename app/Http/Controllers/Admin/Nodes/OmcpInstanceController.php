@@ -96,6 +96,37 @@ class OmcpInstanceController extends Controller
         return response()->json(['id' => $id], 202)->header('Cache-Control', 'no-store');
     }
 
+    public function fileTransfer(Request $request, Node $node, string $instance, \Pterodactyl\Services\Omcp\TransferService $transfers)
+    {
+        $data = $request->validate([
+            'direction' => 'required|in:import,export',
+            'file' => 'required|string|max:512',
+            'expected' => ['required_if:direction,export', 'nullable', 'regex:/\\A[a-f0-9]{64}\\z/'],
+            'upload' => 'required_if:direction,import|nullable|file|max:32768',
+            'confirmed' => 'required|accepted',
+        ]);
+        $source = null;
+        try {
+            if ($data['direction'] === 'import') {
+                $source = fopen($request->file('upload')->getRealPath(), 'rb');
+                abort_unless(is_resource($source), 422);
+            }
+            $job = $transfers->queue($node->id, $instance, $data['direction'], array_filter([
+                'file' => $data['file'], 'expected' => $data['expected'] ?? null,
+            ], static fn ($value) => $value !== null), $source, 'file_tree');
+            return response()->json(['id' => $job], 202)->header('Cache-Control', 'no-store');
+        } finally {
+            if (is_resource($source)) {
+                fclose($source);
+            }
+        }
+    }
+
+    public function fileDownload(Node $node, string $instance, string $job, \Pterodactyl\Services\Omcp\TransferService $transfers)
+    {
+        return $transfers->downloadExport($node->id, $instance, $job, 'file_tree');
+    }
+
     public function controls(Request $request, Node $node, string $instance, \Pterodactyl\Services\Omcp\OwnerControls $controls)
     {
         $data = $request->validate(['enabled' => 'required|boolean']);

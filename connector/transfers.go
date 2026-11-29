@@ -28,7 +28,8 @@ func transferRequest(ctx context.Context,c config,j job,method string,body io.Re
  req.Header.Set("X-OMCP-Node",strconv.Itoa(c.Node))
  if method==http.MethodPost{
   req.ContentLength=size
-  req.Header.Set("Content-Type","application/zip")
+  contentType:="application/zip";if j.Action=="instance.file_tree_export"{contentType="application/octet-stream"}
+  req.Header.Set("Content-Type",contentType)
   req.Header.Set("X-OMCP-SHA256",digest)
  }
  resp,err:=transferHTTP.Do(req);if err!=nil{return nil,err}

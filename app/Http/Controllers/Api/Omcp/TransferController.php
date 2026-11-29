@@ -30,9 +30,9 @@ class TransferController extends Controller
         [$node, $credential, $lease] = $this->auth($request);
         $size = $request->header('Content-Length');
         $sha = $request->header('X-OMCP-SHA256');
-        abort_unless($request->header('Content-Type') === 'application/zip'
+        abort_unless(in_array($request->header('Content-Type'), ['application/zip', 'application/octet-stream'], true)
             && is_string($size) && preg_match('/\A[1-9][0-9]{0,8}\z/', $size) && (int) $size <= TransferService::LIMIT
-            && is_string($sha) && preg_match('/\A[a-f0-9]{64}\z/', $sha), 422, 'Bounded ZIP body and SHA-256 required.');
+            && is_string($sha) && preg_match('/\A[a-f0-9]{64}\z/', $sha), 422, 'Bounded binary body and SHA-256 required.');
         $stream = $request->getContent(true);
         try {
             $transfers->uploadExport($node, $credential, $job, $lease, (int) $size, $sha, $stream);
