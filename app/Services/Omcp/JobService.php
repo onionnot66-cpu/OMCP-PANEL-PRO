@@ -23,9 +23,14 @@ class JobService
                 abort_unless($connection->last_seen_at && \Illuminate\Support\Carbon::parse($connection->last_seen_at)->gt(now()->subSeconds(90)), 409, 'Connector offline.');
                 $capabilities = json_decode($connection->capabilities ?? '{}', true) ?: [];
                 if (str_starts_with($action, 'instance.')) {
+                    $runtime = $capabilities['runtime'] ?? null;
+                    $offlineTools = in_array($runtime, ['docker', 'podman'], true) || ($runtime === 'native' && !empty($capabilities['fleet_trusted_native_tools']));
                     abort_unless(!empty($capabilities['fleet_enabled']), 409, 'Connector has not enabled trusted fleet mode.');
                     if (str_starts_with($action, 'instance.file_tree_')) {
-                        abort_unless(!empty($capabilities['fleet_advanced_files']) && in_array($capabilities['runtime'] ?? null, ['docker', 'podman'], true), 409, 'Local isolated advanced file manager opt-in required.');
+                        abort_unless(!empty($capabilities['fleet_advanced_files']) && $offlineTools, 409, 'Local offline advanced file manager opt-in required.');
+                        if (in_array($action, ['instance.file_tree_import', 'instance.file_tree_export'], true)) {
+                            abort_unless(!empty($capabilities['fleet_binary_files']), 409, 'Updated binary file connector required.');
+                        }
                     }
                     if (in_array($action, ['instance.files', 'instance.file_read', 'instance.file_write', 'instance.file_delete', 'instance.property'], true)) {
                         abort_unless(!empty($capabilities['fleet_files']), 409, 'Local file manager opt-in required.');
@@ -38,13 +43,13 @@ class JobService
                         abort_unless(!empty($capabilities['fleet_versions']) && in_array($capabilities['runtime'] ?? null, ['docker', 'podman'], true), 409, 'Local version manager opt-in required.');
                     }
                     if (str_starts_with($action, 'instance.world_sftp_')) {
-                        abort_unless(!empty($capabilities['fleet_sftp_bridge']), 409, 'Local SFTP bridge opt-in required.');
+                        abort_unless(!empty($capabilities['fleet_sftp_bridge']) && in_array($runtime, ['docker', 'podman'], true), 409, 'Local isolated SFTP bridge opt-in required.');
                     }
                     if (str_starts_with($action, 'instance.world_full_')) {
                         abort_unless(!empty($capabilities['fleet_full_backups']), 409, 'Updated full backup connector required.');
                     }
                     if (str_starts_with($action, 'instance.world_')) {
-                        abort_unless(!empty($capabilities['fleet_worlds']) && in_array($capabilities['runtime'] ?? null, ['docker', 'podman'], true), 409, 'Local container world management opt-in required.');
+                        abort_unless(!empty($capabilities['fleet_worlds']) && $offlineTools, 409, 'Local offline world management opt-in required.');
                     }
                     if (str_starts_with($action, 'instance.plugin_')) {
                         abort_unless(!empty($capabilities['fleet_plugins']) && in_array($capabilities['runtime'] ?? null, ['docker', 'podman'], true), 409, 'Local container plugin management opt-in required.');

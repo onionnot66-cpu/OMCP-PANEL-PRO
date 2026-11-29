@@ -35,15 +35,17 @@ func serveConnector(ctx context.Context, c config, native *supervisor, multi *fl
 		default:
 		}
 		caps := capabilities()
-		caps["fleet_advanced_files"] = multi != nil && multi.allowAdvancedFiles && (multi.backend == "docker" || multi.backend == "podman")
+		caps["fleet_trusted_native_tools"] = multi != nil && multi.backend=="native" && multi.allowTrustedNativeTools
+		caps["fleet_advanced_files"] = multi != nil && multi.allowAdvancedFiles && multi.offlineToolsAllowed()
+		caps["fleet_binary_files"] = multi != nil && multi.allowAdvancedFiles && multi.offlineToolsAllowed()
 		caps["fleet_files"] = multi != nil && multi.allowFiles
 		caps["fleet_live_console"] = multi != nil && multi.allowLiveConsole && multi.allowOwnerControls && (multi.backend == "docker" || multi.backend == "podman")
 		if multi!=nil && multi.packBases!=""{caps["fleet_modpack_install"]=true}
 		caps["fleet_modpacks"] = multi != nil && multi.allowModpacks && (multi.backend == "docker" || multi.backend == "podman")
 		caps["fleet_versions"] = multi != nil && multi.allowVersions && (multi.backend == "docker" || multi.backend == "podman")
 		caps["fleet_sftp_bridge"] = multi != nil && multi.allowSftpBridge && multi.allowWorlds && (multi.backend == "docker" || multi.backend == "podman")
-		caps["fleet_full_backups"] = multi != nil && multi.allowWorlds && (multi.backend == "docker" || multi.backend == "podman")
-		caps["fleet_worlds"] = multi != nil && multi.allowWorlds && (multi.backend == "docker" || multi.backend == "podman")
+		caps["fleet_full_backups"] = multi != nil && multi.allowWorlds && multi.offlineToolsAllowed()
+		caps["fleet_worlds"] = multi != nil && multi.allowWorlds && multi.offlineToolsAllowed()
 		caps["fleet_plugins"] = multi != nil && multi.allowPlugins && (multi.backend == "docker" || multi.backend == "podman")
 		caps["fleet_console_input"] = multi != nil && multi.allowConsole
 		caps["fleet_retire"] = multi != nil && (multi.backend == "podman" || multi.backend == "docker")

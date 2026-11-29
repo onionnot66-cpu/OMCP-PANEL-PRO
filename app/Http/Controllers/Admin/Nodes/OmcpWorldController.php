@@ -15,7 +15,8 @@ class OmcpWorldController extends Controller
     {
         $row = DB::table('omcp_instances')->where('node_id', $node->id)->where('id', $id)->whereNull('retired_at')->whereNull('retirement_job_id')->first();
         abort_unless($row, 404);
-        abort_unless(in_array($row->runtime, ['docker', 'podman'], true), 409, 'World management requires a container reservation.');
+        $caps = json_decode(DB::table('omcp_connections')->where('node_id', $node->id)->value('capabilities') ?? '{}', true) ?: [];
+        abort_unless(in_array($row->runtime, ['docker', 'podman'], true) || ($row->runtime === 'native' && ($caps['runtime'] ?? null) === 'native' && !empty($caps['fleet_trusted_native_tools'])), 409, 'World management requires an isolated reservation or explicit trusted native tools.');
         return $row;
     }
 

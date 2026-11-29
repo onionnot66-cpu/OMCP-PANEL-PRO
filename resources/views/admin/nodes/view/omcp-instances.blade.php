@@ -181,7 +181,7 @@
 <div class="box box-primary">
     <div class="box-header with-border"><h3 class="box-title">Advanced server files</h3></div>
     <div class="box-body" id="omcpTree">
-        <p>Admin only, offline, isolated runtime. Enable --allow-fleet-advanced-files on the connector. Paths are relative to the selected server above. Protected runtime files and links cannot be accessed. Text edits are limited to 2 KiB; file inspection and hash-checked mutations to 256 MiB. Empty directory deletion only.</p>
+        <p>Admin only, offline. Enable --allow-fleet-advanced-files on an isolated runtime or a trusted native fleet with --allow-trusted-native-tools. Native mode is not tenant isolation. Paths are relative to the selected server above. Protected runtime files and links cannot be accessed. Text edits are limited to 2 KiB; file inspection and hash-checked mutations to 256 MiB. Empty directory deletion only.</p>
         <label for="omcpTreePath">Relative directory / file path</label>
         <input id="omcpTreePath" class="form-control" maxlength="512" placeholder="Leave blank to browse the server root">
         <div style="margin:10px 0">

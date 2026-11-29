@@ -71,6 +71,27 @@ class ConnectorProtocolTest extends OmcpIntegrationTestCase
         $this->withToken($credential)->postJson('/api/omcp/v1/heartbeat', $payload)->assertUnauthorized();
     }
 
+    public function testLiveManifestReturnsOnlyAuthenticatedNodeReservations(): void
+    {
+        $node = $this->node();
+        $other = $this->node();
+        $token = app(EnrollmentService::class)->issue($node->id);
+        $credential = $this->withToken($token)->postJson('/api/omcp/v1/enroll', ['node_id' => $node->id])->assertOk()->json('credential');
+        $this->withToken($credential)->postJson('/api/omcp/v1/manifest', ['node_id' => $other->id, 'runtime' => 'native'])->assertUnauthorized();
+        $this->withToken($credential)->postJson('/api/omcp/v1/manifest', ['node_id' => $node->id, 'runtime' => 'native'])->assertOk()->assertExactJson(['entries' => []]);
+        $owner = \Pterodactyl\Models\User::factory()->create();
+        DB::table('nodes')->where('id', $node->id)->update(['memory' => 2048, 'disk' => 8192]);
+        $id = app(\Pterodactyl\Services\Omcp\InstanceRegistry::class)->reserve($node->id, [
+            'owner_id' => $owner->id, 'name' => 'Native test', 'runtime' => 'native', 'software' => 'vanilla',
+            'version' => '1.21.4', 'memory_mib' => 512, 'disk_mib' => 1024, 'port' => 0,
+        ]);
+        $entry = DB::table('omcp_instances')->where('id', $id)->first();
+        $this->withToken($credential)->postJson('/api/omcp/v1/manifest', ['node_id' => $node->id, 'runtime' => 'native'])->assertOk()->assertExactJson([
+            'entries' => [['id' => $id, 'memory_mib' => 512, 'port' => (int) $entry->port]],
+        ]);
+        $this->withToken($credential)->postJson('/api/omcp/v1/manifest', ['node_id' => $node->id, 'runtime' => 'docker'])->assertConflict();
+    }
+
     public function testExpiredEnrollmentFails(): void
     {
         $node = $this->node();

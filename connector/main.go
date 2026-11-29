@@ -100,6 +100,7 @@ func run() error {
  imageID:=flag.String("fleet-image","","approved local image ID for the selected container runtime")
  fleetImage:=flag.String("fleet-podman-image","","optional approved local rootless Podman image ID (sha256:...)")
  fleetCPUs:=flag.Int("fleet-podman-cpus",2,"container CPU limit per instance")
+ trustedNativeTools:=flag.Bool("allow-trusted-native-tools",false,"enable offline admin backups and advanced files for trusted native workloads; not tenant isolation")
  allowAdvancedFiles:=flag.Bool("allow-fleet-advanced-files",false,"enable isolated offline admin nested file operations")
  allowFiles:=flag.Bool("allow-fleet-files",false,"enable bounded offline admin text file operations")
  allowOwnerControls:=flag.Bool("allow-trusted-owner-controls",false,"allow restricted power and console for explicitly trusted owners of container fleets")
@@ -115,15 +116,17 @@ func run() error {
  flag.Parse()
  backend,err:=selectRuntime(*selectedRuntime,*trustedDir!="",*fleetRoot!="",*fleetImage,*imageID);if err!=nil{return err}
  if (*fleetTunnels!="" || *providerTunnels!="") && *fleetRoot==""{return errors.New("fleet tunnels require trusted fleet configuration")}
+ if *allowSftpBridge && (backend!="docker"&&backend!="podman"){return errors.New("SFTP staging bridge requires container fleet")}
  if *allowSftpBridge && !*allowWorlds{return errors.New("SFTP bridge requires offline world management")}
  if *allowLiveConsole && !*allowOwnerControls{return errors.New("live console requires trusted owner controls")}
  if *packBases!="" && !*allowModpacks{return errors.New("loader bases require --allow-fleet-modpacks")}
  if *allowModpacks && (backend!="docker" && backend!="podman"){return errors.New("modpack staging requires a container fleet")}
  if *allowVersions && (backend!="docker" && backend!="podman"){return errors.New("version management requires a container fleet")}
- if *allowWorlds && (backend!="docker" && backend!="podman"){return errors.New("world management requires a container fleet")}
+ if *trustedNativeTools && (backend!="native"||*fleetRoot==""){return errors.New("trusted native tools require native fleet mode")}
+ if *allowWorlds && (*fleetRoot==""||backend!="docker"&&backend!="podman"&&!*trustedNativeTools){return errors.New("world management requires isolated fleet or explicit trusted native tools")}
  if *allowPlugins && (backend!="docker" && backend!="podman"){return errors.New("plugin management requires a container fleet")}
  if *allowOwnerControls && (backend!="docker" && backend!="podman"){return errors.New("trusted owner controls require a container fleet")}
- if *allowAdvancedFiles && (*fleetRoot==""||(backend!="docker"&&backend!="podman")){return errors.New("advanced file manager requires an isolated container fleet")}
+ if *allowAdvancedFiles && (*fleetRoot==""||backend!="docker"&&backend!="podman"&&!*trustedNativeTools){return errors.New("advanced files require isolated fleet or explicit trusted native tools")}
  if *allowFiles && *fleetRoot==""{return errors.New("file manager requires trusted fleet mode")}
  if *fleetImage!="" && *fleetRoot==""{return errors.New("Podman requires trusted fleet mode")}
  if *syncManifest && (*fleetRoot==""||*fleetManifest!=""||*syncPortStart<1024||*syncPortEnd>65535||*syncPortEnd<*syncPortStart){return errors.New("sync requires a fleet root, valid local port range and no static manifest")}
@@ -146,7 +149,7 @@ func run() error {
   c.Credential=out.Credential
   if err := save(*path,c); err != nil { return fmt.Errorf("enrollment consumed; rotate token before retry: %w",err) }
   fmt.Println("Enrollment saved. Start OMCP Connect with the chosen runtime flags.")
-  return nil
+  if *trustedDir=="" && *fleetRoot==""{return nil}
  } else {
   b, err := readPrivateFile(*path,65536)
   if err != nil { return err }
@@ -173,6 +176,7 @@ func run() error {
   if err!=nil{return err}
   defer multi.close()
   multi.allowFiles=*allowFiles
+  multi.allowTrustedNativeTools=*trustedNativeTools
   multi.allowAdvancedFiles=*allowAdvancedFiles
   multi.allowOwnerControls=*allowOwnerControls
   multi.allowPlugins=*allowPlugins

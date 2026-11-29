@@ -120,7 +120,7 @@ func treeWrite(ctx context.Context,parent *os.File,name string,b []byte,expected
  return parent.Sync()
 }
 func(f *fleet) advancedFileJob(ctx context.Context,s *supervisor,j job)(bool,string){
- if !f.allowAdvancedFiles||(f.backend!="docker"&&f.backend!="podman"){return false,"local isolated advanced file manager opt-in required"}
+ if !f.allowAdvancedFiles||!f.offlineToolsAllowed(){return false,"local offline advanced file manager opt-in required"}
  if s.running(){return false,"stop server before file operations"}
  if e:=s.backend.requireAbsent();e!=nil{return false,e.Error()}
  root,e:=openGameRoot(s.dir);if e!=nil{return false,e.Error()};defer root.Close()

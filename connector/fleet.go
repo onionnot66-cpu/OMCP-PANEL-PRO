@@ -27,6 +27,7 @@ type fleet struct{
  backend string
  allowFiles bool
  allowAdvancedFiles bool
+ allowTrustedNativeTools bool
  allowConsole bool
  allowOwnerControls bool
  allowPlugins bool
@@ -167,6 +168,10 @@ func(f *fleet) enableContainers(engine,image string,cpus,budget int)error{
   s.backend=&containerRuntime{engineCLI:runner,image:image,containerName:"omcp-"+id,port:f.ports[id],memory:s.memory+512,cpus:cpus}
  }
  return nil
+}
+
+func(f *fleet) offlineToolsAllowed()bool{
+ return f!=nil&&(f.backend=="docker"||f.backend=="podman"||f.backend=="native"&&f.allowTrustedNativeTools)
 }
 
 func(f *fleet) ownerActionAllowed(action string)bool{

@@ -1,0 +1,31 @@
+name: OMCP real Minecraft acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      accept_minecraft_eula:
+        description: "I have read and accept the Minecraft EULA for this disposable test run"
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  vanilla:
+    if: inputs.accept_minecraft_eula == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Real Vanilla install, start, status, save and restart
+        working-directory: connector
+        env:
+          OMCP_TEST_ACCEPT_MINECRAFT_EULA: 'yes'
+        run: go test -tags minecraft_e2e -run '^TestVanillaWorldRestart$' -v -timeout 15m .

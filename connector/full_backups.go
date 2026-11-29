@@ -175,7 +175,7 @@ func(f *fleet) restoreFullBackup(ctx context.Context,s *supervisor,dir string,j 
  return syncDirectory(f.root)
 }
 func(f *fleet) fullBackupJob(ctx context.Context,s *supervisor,j job)(bool,string){
- if !f.allowWorlds||(f.backend!="docker"&&f.backend!="podman"){return false,"full snapshots require local isolated world manager opt-in"}
+ if !f.allowWorlds||!f.offlineToolsAllowed(){return false,"full snapshots require local offline world manager opt-in"}
  if s.running(){return false,"stop server before snapshot operations"}
  if e:=s.backend.requireAbsent();e!=nil{return false,e.Error()}
  p:=j.Payload

@@ -57,7 +57,7 @@ class ConnectionController extends Controller
         $data = $request->validate([
             'node_id' => 'required|integer|min:1',
             'runtime' => 'sometimes|in:none,native,podman,docker',
-            'capabilities' => 'required|array:os,arch,cpus,root,docker_cli,systemd_cli,java_cli,native_enabled,native_provision,native_console_input,fleet_enabled,fleet_provision,fleet_files,fleet_console_input,fleet_retire,fleet_owner_controls,fleet_plugins,fleet_worlds,fleet_versions,fleet_modpacks,fleet_modpack_install,fleet_live_console,fleet_sftp_bridge,fleet_full_backups,fleet_advanced_files,fleet_live_manifest',
+            'capabilities' => 'required|array:os,arch,cpus,root,docker_cli,systemd_cli,java_cli,native_enabled,native_provision,native_console_input,fleet_enabled,fleet_provision,fleet_files,fleet_console_input,fleet_retire,fleet_owner_controls,fleet_plugins,fleet_worlds,fleet_versions,fleet_modpacks,fleet_modpack_install,fleet_live_console,fleet_sftp_bridge,fleet_full_backups,fleet_advanced_files,fleet_live_manifest,fleet_trusted_native_tools,fleet_binary_files',
             'capabilities.os' => 'required|string|max:32',
             'capabilities.arch' => 'required|string|max:32',
             'capabilities.cpus' => 'required|integer|min:1|max:65536',
@@ -75,6 +75,8 @@ class ConnectionController extends Controller
             'capabilities.fleet_retire' => 'sometimes|boolean',
             'capabilities.fleet_owner_controls' => 'sometimes|boolean',
             'capabilities.fleet_plugins' => 'sometimes|boolean',
+            'capabilities.fleet_trusted_native_tools' => 'sometimes|boolean',
+            'capabilities.fleet_binary_files' => 'sometimes|boolean',
             'capabilities.fleet_live_manifest' => 'sometimes|boolean',
             'capabilities.fleet_advanced_files' => 'sometimes|boolean',
             'capabilities.fleet_full_backups' => 'sometimes|boolean',

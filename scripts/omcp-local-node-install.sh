@@ -77,7 +77,7 @@ User=$account
 Group=$account
 WorkingDirectory=$home
 Environment=HOME=$home
-ExecStart=$bin/omcp-connect --runtime native --trusted-fleet-root $home/fleet --sync-fleet-manifest --trusted-fleet-memory $memory --fleet-port-start $first --fleet-port-end $last --allow-native-provision --allow-native-console --allow-fleet-files
+ExecStart=$bin/omcp-connect --runtime native --trusted-fleet-root $home/fleet --sync-fleet-manifest --trusted-fleet-memory $memory --fleet-port-start $first --fleet-port-end $last --allow-native-provision --allow-native-console --allow-fleet-files --allow-trusted-native-tools --allow-fleet-advanced-files --allow-fleet-worlds
 Restart=on-failure
 RestartSec=5
 KillMode=mixed

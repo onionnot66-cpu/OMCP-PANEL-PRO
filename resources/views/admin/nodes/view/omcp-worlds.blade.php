@@ -38,7 +38,7 @@
 <div class="box box-primary">
     <div class="box-header with-border"><h3 class="box-title">Full server snapshots</h3></div>
     <div class="box-body">
-        <p>Stop the isolated server first. Snapshots include all regular game files and directories (up to 4 GiB, 100,000 entries). Restore requires the same software, version, runtime and port. The previous server directory is retained; a local operator must archive it before another restore. No automatic deletion.</p>
+        <p>Stop the server first. Native fleets require explicit trusted-native-tools opt-in and trusted workloads. Snapshots include all regular game files and directories (up to 4 GiB, 100,000 entries). Restore requires the same software, version, runtime and port. The previous server directory is retained; a local operator must archive it before another restore. No automatic deletion.</p>
         <button type="button" id="fullBackupRefresh" class="btn btn-default worldAction">Refresh snapshots</button>
         <button type="button" id="fullBackupCreate" class="btn btn-primary worldAction">Create server snapshot</button>
         <div id="fullBackupList" style="margin-top:12px"></div>

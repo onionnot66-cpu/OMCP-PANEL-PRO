@@ -104,6 +104,7 @@ class InstanceRegistry
             abort_if(DB::table('allocations')->where('node_id', $nodeId)->where('port', $instance->port)->exists(), 409, 'Legacy allocation conflicts with instance port.');
             $capabilities = json_decode(DB::table('omcp_connections')->where('node_id', $nodeId)->lockForUpdate()->value('capabilities') ?? '{}', true);
             $backend = $capabilities['runtime'] ?? null;
+            $offlineTools = in_array($backend, ['docker', 'podman'], true) || ($backend === 'native' && !empty($capabilities['fleet_trusted_native_tools']));
             if ($ownerId !== null) {
                 abort_unless(!empty($capabilities['fleet_owner_controls']), 409, 'Local trusted owner controls are not enabled.');
             }
@@ -123,14 +124,14 @@ class InstanceRegistry
                 abort_if($node->isUnderMaintenance(), 409, 'Node is in maintenance.');
             }
             if (str_starts_with($action, 'file_tree_')) {
-                abort_unless(in_array($backend, ['docker', 'podman'], true), 409, 'Advanced files require an isolated fleet.');
+                abort_unless($offlineTools, 409, 'Advanced files require an isolated fleet or explicit trusted native tools.');
                 abort_if($node->isUnderMaintenance() && !in_array($action, ['file_tree_list', 'file_tree_stat', 'file_tree_read', 'file_tree_export'], true), 409, 'Node is in maintenance.');
             }
             if (str_starts_with($action, 'world_sftp_')) {
                 abort_unless(DB::table('omcp_sftp_access')->where('instance_id', $id)->where('owner_id', $instance->owner_id)->exists(), 409, 'Current owner SFTP staging registration required.');
             }
             if (str_starts_with($action, 'world_')) {
-                abort_unless(in_array($backend, ['docker', 'podman'], true), 409, 'World management requires a container fleet.');
+                abort_unless($offlineTools, 409, 'World management requires an isolated fleet or explicit trusted native tools.');
                 abort_if($node->isUnderMaintenance() && !in_array($action, ['world_list', 'world_backup_list', 'world_full_backup_list'], true), 409, 'Node is in maintenance.');
             }
             if (str_starts_with($action, 'plugin_')) {
