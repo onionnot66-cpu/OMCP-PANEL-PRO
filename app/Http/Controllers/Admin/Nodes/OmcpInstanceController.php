@@ -42,6 +42,28 @@ class OmcpInstanceController extends Controller
 
     public function files(Request $request, Node $node, string $instance, InstanceRegistry $registry, \Pterodactyl\Services\Omcp\JobService $jobs)
     {
+        if (str_starts_with((string) $request->input('action'), 'file_tree_')) {
+            $data = $request->validate([
+                'action' => 'required|in:file_tree_list,file_tree_stat,file_tree_read,file_tree_write,file_tree_mkdir,file_tree_delete,file_tree_rename',
+                'file' => 'required_unless:action,file_tree_list|nullable|string|max:512',
+                'destination' => 'required_if:action,file_tree_rename|nullable|string|max:512',
+                'offset' => 'sometimes|integer|min:0|max:8192',
+                'content_base64' => 'nullable|string|max:2732',
+                'expected' => ['required_if:action,file_tree_write,file_tree_delete,file_tree_rename', 'nullable', 'regex:/\\A(?:new|directory|[a-f0-9]{64})\\z/'],
+                'confirmed' => 'required_if:action,file_tree_write,file_tree_mkdir,file_tree_delete,file_tree_rename|nullable|accepted',
+            ]);
+            if ($data['action'] === 'file_tree_write') {
+                $data['content_base64'] = $data['content_base64'] ?? '';
+                $decoded = base64_decode($data['content_base64'], true);
+                abort_if($decoded === false || strlen($decoded) > 2048 || !mb_check_encoding($decoded, 'UTF-8'), 422, 'Only UTF-8 text up to 2048 bytes is supported.');
+            }
+            // Cast form-encoded pagination integers for the connector's typed payload.
+            if (isset($data['offset'])) {
+                $data['offset'] = (int) $data['offset'];
+            }
+            $id = $registry->dispatch($node->id, $instance, $data['action'], false, $jobs, array_filter($data, static fn ($v) => $v !== null));
+            return response()->json(['id' => $id], 202)->header('Cache-Control', 'no-store');
+        }
         $data = $request->validate([
             'action' => 'required|in:files,file_read,file_write,file_delete,property',
             'file' => ['required_if:action,file_read,file_write,file_delete', 'nullable', 'string', 'max:64', 'regex:/\A(?:bukkit\.yml|spigot\.yml|commands\.yml|paper\.yml|notes-[A-Za-z0-9_-]{1,48}\.txt)\z/'],

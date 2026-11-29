@@ -100,6 +100,7 @@ func run() error {
  imageID:=flag.String("fleet-image","","approved local image ID for the selected container runtime")
  fleetImage:=flag.String("fleet-podman-image","","optional approved local rootless Podman image ID (sha256:...)")
  fleetCPUs:=flag.Int("fleet-podman-cpus",2,"container CPU limit per instance")
+ allowAdvancedFiles:=flag.Bool("allow-fleet-advanced-files",false,"enable isolated offline admin nested file operations")
  allowFiles:=flag.Bool("allow-fleet-files",false,"enable bounded offline admin text file operations")
  allowOwnerControls:=flag.Bool("allow-trusted-owner-controls",false,"allow restricted power and console for explicitly trusted owners of container fleets")
  allowPlugins:=flag.Bool("allow-fleet-plugins",false,"enable offline trusted admin Modrinth plugin management on container fleets")
@@ -122,6 +123,7 @@ func run() error {
  if *allowWorlds && (backend!="docker" && backend!="podman"){return errors.New("world management requires a container fleet")}
  if *allowPlugins && (backend!="docker" && backend!="podman"){return errors.New("plugin management requires a container fleet")}
  if *allowOwnerControls && (backend!="docker" && backend!="podman"){return errors.New("trusted owner controls require a container fleet")}
+ if *allowAdvancedFiles && (*fleetRoot==""||(backend!="docker"&&backend!="podman")){return errors.New("advanced file manager requires an isolated container fleet")}
  if *allowFiles && *fleetRoot==""{return errors.New("file manager requires trusted fleet mode")}
  if *fleetImage!="" && *fleetRoot==""{return errors.New("Podman requires trusted fleet mode")}
  if *syncManifest && (*fleetRoot==""||*fleetManifest!=""||*syncPortStart<1024||*syncPortEnd>65535||*syncPortEnd<*syncPortStart){return errors.New("sync requires a fleet root, valid local port range and no static manifest")}
@@ -170,6 +172,7 @@ func run() error {
   if err!=nil{return err}
   defer multi.close()
   multi.allowFiles=*allowFiles
+  multi.allowAdvancedFiles=*allowAdvancedFiles
   multi.allowOwnerControls=*allowOwnerControls
   multi.allowPlugins=*allowPlugins
   multi.allowWorlds=*allowWorlds

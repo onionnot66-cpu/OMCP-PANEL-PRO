@@ -171,6 +171,32 @@
         <p id="fleetFileStatus" role="status"></p>
     </div>
 </div>
+<div class="box box-primary">
+    <div class="box-header with-border"><h3 class="box-title">Advanced server files</h3></div>
+    <div class="box-body" id="omcpTree">
+        <p>Admin only, offline, isolated runtime. Enable --allow-fleet-advanced-files on the connector. Paths are relative to the selected server above. Protected runtime files and links cannot be accessed. Text edits are limited to 2 KiB; file inspection and hash-checked mutations to 256 MiB. Empty directory deletion only.</p>
+        <label for="omcpTreePath">Relative directory / file path</label>
+        <input id="omcpTreePath" class="form-control" maxlength="512" placeholder="Leave blank to browse the server root">
+        <div style="margin:10px 0">
+            <button class="btn btn-default omcpTreeAction" type="button" data-action="list">Browse directory</button>
+            <button class="btn btn-default omcpTreeAction" type="button" data-action="up">Parent</button>
+            <button class="btn btn-default omcpTreeAction" type="button" data-action="next">Next page</button>
+            <button class="btn btn-default omcpTreeAction" type="button" data-action="stat">Inspect</button>
+            <button class="btn btn-default omcpTreeAction" type="button" data-action="read">Read text</button>
+            <button class="btn btn-primary omcpTreeAction" type="button" data-action="mkdir">Create directory</button>
+            <button class="btn btn-warning omcpTreeAction" type="button" data-action="rename">Rename / move</button>
+            <button class="btn btn-danger omcpTreeAction" type="button" data-action="delete">Delete</button>
+        </div>
+        <div id="omcpTreeEntries"></div>
+        <label for="omcpTreeDestination">Destination path for move</label>
+        <input id="omcpTreeDestination" class="form-control" maxlength="512" placeholder="plugins/example.yml">
+        <label for="omcpTreeText">UTF-8 text</label>
+        <textarea id="omcpTreeText" class="form-control" rows="8" spellcheck="false"></textarea>
+        <button class="btn btn-primary omcpTreeAction" type="button" data-action="write">Save inspected text file</button>
+        <button class="btn btn-default omcpTreeAction" type="button" data-action="new">Create text file</button>
+        <pre id="omcpTreeStatus" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+    </div>
+</div>
 @endif
 @endsection
 
@@ -244,6 +270,88 @@
                     pollFile();
                 }).fail(function (xhr) { status.text(xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'File action failed.'); finish(); });
         });
+        (function () {
+            let inspected = null, page = null, busy = false;
+            const path = $('#omcpTreePath'), status = $('#omcpTreeStatus');
+            $('#fleetFileInstance, #omcpTreePath').on('change input', () => { inspected = null; page = null; });
+            function join(parent, name) { return parent ? parent + '/' + name : name; }
+            function render(data, parent, url) {
+                const list = $('#omcpTreeEntries').empty();
+                data.entries.forEach(entry => {
+                    const line = $('<div>').addClass('well well-sm');
+                    $('<button type="button">').addClass('btn btn-link omcpTreeEntry').text(entry.name).on('click', () => {
+                        if (busy) return;
+                        path.val(join(parent, entry.name)).trigger('change');
+                        if (entry.kind === 'directory') submit('list');
+                        else if (entry.kind === 'file') submit('stat');
+                    }).appendTo(line);
+                    $('<span>').text(' · ' + entry.kind + (entry.kind === 'file' ? ' · ' + entry.bytes + ' bytes' : '')).appendTo(line);
+                    line.appendTo(list);
+                });
+                if (!data.entries.length) list.text('No accessible entries.');
+                page = {url, parent, next:data.next_offset};
+            }
+            function submit(action) {
+                if (busy) return;
+                const url = $('#fleetFileInstance').val();
+                const name = path.val();
+                if (!url) return;
+                if (action === 'up') {
+                    path.val(name.split('/').slice(0,-1).join('/')).trigger('change'); submit('list'); return;
+                }
+                const body = {action:'file_tree_' + (action === 'next' ? 'list' : action === 'new' ? 'write' : action), file:name};
+                if (action === 'next') {
+                    if (!page || page.url !== url || page.parent !== name || page.next < 0) {status.text('No next page.');return;}
+                    body.offset = page.next;
+                }
+                if (['write','delete','rename'].includes(action)) {
+                    if (!inspected || inspected.url !== url || inspected.name !== name || (action === 'write' && !inspected.text)) {status.text('Read or inspect the exact path first.');return;}
+                    body.expected = inspected.sha256;
+                }
+                if (action === 'new') body.expected = 'new';
+                if (action === 'write' || action === 'new') {
+                    const bytes = new TextEncoder().encode($('#omcpTreeText').val());
+                    if (bytes.length > 2048) {status.text('Text limit: 2048 bytes.');return;}
+                    body.content_base64 = btoa(String.fromCharCode(...bytes));
+                }
+                if (action === 'rename') body.destination = $('#omcpTreeDestination').val();
+                if (['write','new','mkdir','delete','rename'].includes(action)) {
+                    if (!window.confirm('Apply this offline file operation to the selected server?')) return;
+                    body.confirmed = 1;
+                }
+                busy=true;
+                const controls = $('#omcpTree input, #omcpTree textarea, .omcpTreeAction, .omcpTreeEntry, #fleetFileInstance').prop('disabled', true);
+                status.text('Queueing...');
+                const finish = () => {busy=false;controls.prop('disabled', false);};
+                $.ajax({method:'POST',url,data:body,dataType:'json',headers:{'X-CSRF-TOKEN':'{{ csrf_token() }}'}})
+                    .done(data => {
+                        const resultUrl = '{{ route('admin.nodes.omcp.diagnostic.result', [$node->id, 'JOB_ID']) }}'.replace('JOB_ID',encodeURIComponent(data.id));
+                        let attempts=0;
+                        function poll() {
+                            $.getJSON(resultUrl).done(job => {
+                                status.text(job.state + ': ' + (job.result || ''));
+                                if (['queued','running'].includes(job.state) && ++attempts < 50) {setTimeout(poll,4000);return;}
+                                try {
+                                    if (job.state === 'succeeded') {
+                                        const result=JSON.parse(job.result);
+                                        if (body.action === 'file_tree_list') render(result,name,url);
+                                        if (body.action === 'file_tree_stat' || body.action === 'file_tree_read') {
+                                            inspected={url,name,sha256:result.sha256,text:body.action==='file_tree_read'};
+                                            if (inspected.text) {
+                                                $('#omcpTreeText').val(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(result.content_base64),c=>c.charCodeAt(0))));
+                                                status.text('Text loaded · SHA-256: ' + result.sha256);
+                                            }
+                                        } else if (body.action !== 'file_tree_list') {inspected=null;page=null;}
+                                    }
+                                } catch (_) {status.text('Invalid file response.');}
+                                finish();
+                            }).fail(()=>{status.text('Job result unavailable.');finish();});
+                        }
+                        poll();
+                    }).fail(xhr=>{status.text(xhr.responseJSON?.message || 'File operation rejected.');finish();});
+            }
+            $('.omcpTreeAction').on('click', function () {submit($(this).data('action'));});
+        })();
         $('.omcpInstanceAction').on('click', function () {
             const action = $(this).data('action');
             if (action === 'install' && !$('#fleetEula').prop('checked')) {

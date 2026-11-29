@@ -36,6 +36,8 @@ type jobPayload struct {
  InstanceID string `json:"instance_id"`
  Memory int `json:"memory_mib"`
  File string `json:"file"`
+ Destination string `json:"destination"`
+ Offset int `json:"offset"`
  Content string `json:"content_base64"`
  Expected string `json:"expected"`
  Key string `json:"key"`

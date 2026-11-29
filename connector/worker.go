@@ -35,6 +35,7 @@ func serveConnector(ctx context.Context, c config, native *supervisor, multi *fl
 		default:
 		}
 		caps := capabilities()
+		caps["fleet_advanced_files"] = multi != nil && multi.allowAdvancedFiles && (multi.backend == "docker" || multi.backend == "podman")
 		caps["fleet_files"] = multi != nil && multi.allowFiles
 		caps["fleet_live_console"] = multi != nil && multi.allowLiveConsole && multi.allowOwnerControls && (multi.backend == "docker" || multi.backend == "podman")
 		if multi!=nil && multi.packBases!=""{caps["fleet_modpack_install"]=true}
