@@ -1,0 +1,20 @@
+name: OMCP production installer checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'install-omcp-production.sh'
+      - '.github/workflows/omcp-production-installer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell syntax and invalid invocation
+        run: |
+          bash -n install-omcp-production.sh
+          if bash install-omcp-production.sh; then exit 1; fi
+          if bash install-omcp-production.sh --install --domain 'bad;host' --cert /tmp/cert --key /tmp/key; then exit 1; fi
