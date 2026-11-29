@@ -20,6 +20,7 @@ import (
 
 var localImageID = regexp.MustCompile("^sha256:[0-9a-f]{64}$")
 var containerID = regexp.MustCompile("^[0-9a-f]{64}$")
+var errContainerPresent = errors.New("container already exists; reconcile locally before retry")
 
 type engineCLI struct {
 	engine, binary, dockerConfig string
@@ -176,7 +177,7 @@ func (r *containerRuntime) requireAbsent() error {
 	}
 	for _, name := range strings.Fields(string(out)) {
 		if name == r.containerName {
-			return errors.New("container already exists; reconcile locally before retry")
+			return errContainerPresent
 		}
 	}
 	return nil

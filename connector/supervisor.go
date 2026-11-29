@@ -89,6 +89,17 @@ func(s *supervisor) start()error{
  return nil
 }
 
+// Only retry after an attached process exits: --rm may still be removing it.
+// Do not weaken the immediate absence check before starting a new process.
+func(s *supervisor) confirmStopped()error{
+ deadline:=time.Now().Add(10*time.Second)
+ for {
+  err:=s.backend.requireAbsent()
+  if !errors.Is(err,errContainerPresent) || time.Now().After(deadline){return err}
+  time.Sleep(200*time.Millisecond)
+ }
+}
+
 func(s *supervisor) stop(force bool)error{
  if !s.running(){return s.backend.requireAbsent()}
  if !force{
@@ -96,14 +107,14 @@ func(s *supervisor) stop(force bool)error{
   input:=s.input
   go func(){_,_=io.WriteString(input,"stop\n");_=input.Close()}()
   select{
-  case <-s.done:s.cmd=nil;s.input=nil;return s.backend.requireAbsent()
+  case <-s.done:s.cmd=nil;s.input=nil;return s.confirmStopped()
   case <-time.After(25*time.Second):
   }
  }
  if err:=s.backend.kill();err!=nil{return err}
  if err:=s.cmd.Process.Kill();err!=nil && !errors.Is(err,os.ErrProcessDone){return err}
  select{
- case <-s.done:s.cmd=nil;s.input=nil;return s.backend.requireAbsent()
+ case <-s.done:s.cmd=nil;s.input=nil;return s.confirmStopped()
  case <-time.After(5*time.Second):return errors.New("process exit not confirmed")
  }
 }
