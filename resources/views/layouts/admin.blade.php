@@ -36,12 +36,13 @@
         @show
         <link rel="stylesheet" href="{{ asset('css/omcp-admin.css') }}">
         <link rel="icon" type="image/svg+xml" href="/assets/svgs/omcp.svg">
+        @include('partials.omcp-appearance')
     </head>
     <body class="hold-transition skin-blue fixed sidebar-mini">
         <div class="wrapper">
             <header class="main-header">
                 <a href="{{ route('index') }}" class="logo">
-                    <span>{{ config('app.name', 'OMCP') }}</span>
+                    <img data-omcp-brand src="/assets/svgs/omcp.svg" alt=""> <span>{{ config('app.name', 'OMCP Panel') }}</span>
                 </a>
                 <nav class="navbar navbar-static-top">
                     <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button">

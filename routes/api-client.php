@@ -18,6 +18,7 @@ use Pterodactyl\Http\Middleware\Api\Client\Server\AuthenticateServerAccess;
 |
 */
 Route::get('/', [Client\ClientController::class, 'index'])->name('api:client.index');
+Route::put('/omcp/appearance', [Client\AppearanceController::class, 'update'])->middleware('throttle:20,1');
 Route::get('/omcp/instances', [Client\OmcpInstanceController::class, 'index']);
 Route::post('/omcp/instances/{instance}/action', [Client\OmcpInstanceController::class, 'action'])->whereUuid('instance')->middleware('throttle:10,1');
 Route::get('/omcp/instances/{instance}/console-live', [Client\OmcpInstanceController::class, 'liveConsole'])->whereUuid('instance');

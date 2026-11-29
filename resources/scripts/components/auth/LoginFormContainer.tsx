@@ -31,7 +31,7 @@ const Container = styled.div`
 const AuthCard = styled.div`
     background: #fff;
     border: 1px solid rgba(129, 96, 222, 0.2);
-    border-radius: 18px;
+    border-radius: var(--omcp-radius, 18px);
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
     padding: 28px;
     width: 100%;
@@ -43,19 +43,23 @@ const AuthCard = styled.div`
 `;
 
 export default forwardRef<HTMLFormElement, Props>(({ title, ...props }, ref) => (
-    <Container>
+    <>
+        {document.documentElement.dataset.omcpVideo && !window.matchMedia('(prefers-reduced-motion: reduce)').matches && (
+            <video className="omcp-login-video" src={document.documentElement.dataset.omcpVideo} muted playsInline autoPlay loop aria-hidden="true" />
+        )}
+    <Container className="omcp-login-content">
         {title && <h2 css={tw`text-3xl text-center text-neutral-100 font-medium py-4`}>{title}</h2>}
         <FlashMessageRender css={tw`mb-2 px-1`} />
         <Form {...props} ref={ref}>
             <AuthCard>
                 <div css={tw`flex-none select-none mb-6 md:mb-0 self-center`}>
-                    <img src={'/assets/svgs/omcp.svg'} alt={'OMCP'} css={tw`block w-48 md:w-64 mx-auto`} />
+                    <img src={document.documentElement.dataset.omcpLoginLogo || '/assets/svgs/omcp.svg'} alt={'OMCP'} css={tw`block w-48 md:w-64 mx-auto`} />
                 </div>
                 <div css={tw`flex-1 min-w-0`}>{props.children}</div>
             </AuthCard>
         </Form>
         <p css={tw`text-center text-neutral-400 text-xs mt-4`}>
-            OMCP &middot; Based on&nbsp;
+            {document.documentElement.dataset.omcpFooter || 'OMCP Panel'} &middot; Based on&nbsp;
 
             <a
                 rel={'noopener nofollow noreferrer'}
@@ -67,4 +71,5 @@ export default forwardRef<HTMLFormElement, Props>(({ title, ...props }, ref) => 
             </a>
         </p>
     </Container>
+    </>
 ));

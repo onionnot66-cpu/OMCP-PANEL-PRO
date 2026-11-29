@@ -1,4 +1,5 @@
 import * as React from 'react';
+import OmcpAppearancePreferences from '@/components/dashboard/OmcpAppearancePreferences';
 import ContentBox from '@/components/elements/ContentBox';
 import UpdatePasswordForm from '@/components/dashboard/forms/UpdatePasswordForm';
 import UpdateEmailAddressForm from '@/components/dashboard/forms/UpdateEmailAddressForm';
@@ -48,6 +49,7 @@ export default () => {
                     <ConfigureTwoFactorForm />
                 </ContentBox>
             </Container>
+            <OmcpAppearancePreferences />
         </PageContentBlock>
     );
 };
