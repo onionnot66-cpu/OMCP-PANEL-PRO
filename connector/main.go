@@ -105,8 +105,10 @@ func run() error {
  packBases:=flag.String("fleet-modpack-bases","","private approved loader bases directory for fresh modpack installations")
  allowModpacks:=flag.Bool("allow-fleet-modpacks",false,"enable admin verified modpack archive staging (not installation)")
  allowLiveConsole:=flag.Bool("allow-fleet-live-console",false,"send bounded trusted fleet console snapshots for explicitly granted owners")
+ fleetTunnels:=flag.String("fleet-tunnels","","private local SSH gateway profile list for automatic game lifecycle forwarding")
  flag.Parse()
  backend,err:=selectRuntime(*selectedRuntime,*trustedDir!="",*fleetRoot!="",*fleetImage,*imageID);if err!=nil{return err}
+ if *fleetTunnels!="" && *fleetRoot==""{return errors.New("fleet tunnels require trusted fleet configuration")}
  if *allowLiveConsole && !*allowOwnerControls{return errors.New("live console requires trusted owner controls")}
  if *packBases!="" && !*allowModpacks{return errors.New("loader bases require --allow-fleet-modpacks")}
  if *allowModpacks && (backend!="docker" && backend!="podman"){return errors.New("modpack staging requires a container fleet")}
@@ -181,9 +183,16 @@ func run() error {
    if err=multi.enableContainers(backend,image,*fleetCPUs,*fleetBudget);err!=nil{return err}
   }
   if err=bindFleetRuntime(multi.root,backend,*selectedRuntime!="" || *fleetImage!="");err!=nil{return err}
+  if *fleetTunnels!=""{if err=multi.loadTunnelProfiles(*fleetTunnels);err!=nil{return err}}
  }
  ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
  defer cancel()
+ if multi!=nil && len(multi.tunnelProfiles)>0{
+  tunnelCtx,stop:=context.WithCancel(ctx)
+  done:=make(chan struct{})
+  go func(){defer close(done);multi.runTunnels(tunnelCtx)}()
+  defer func(){stop();<-done}()
+ }
  return serveConnector(ctx,c,native,multi,5*time.Second,dispatcher(native,multi))
 }
 

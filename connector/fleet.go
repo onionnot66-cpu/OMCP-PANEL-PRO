@@ -33,6 +33,8 @@ type fleet struct{
  packBases string
  allowModpacks bool
  allowLiveConsole bool
+ tunnelProfiles map[string]tunnelConfig
+ tunnelSSH string
  transferConfig config
  provision bool
  lock *os.File
@@ -88,7 +90,10 @@ func(f *fleet) execute(ctx context.Context,j job)(bool,string){
  if err!=nil&&!os.IsNotExist(err){return false,"instance directory unavailable"}
  if err==nil&&(!info.IsDir()||info.Mode().Perm()&0077!=0){return false,"unsafe instance directory"}
  if f.versionBlocked(j.Payload.InstanceID)&&j.Action!="instance.version_inspect"{return false,"unfinished version change; inspect or repair locally"}
- if j.Action=="instance.retire"{return f.retire(ctx,j.Payload.InstanceID,s)}
+ if j.Action=="instance.retire"{
+  if _,ok:=f.tunnelProfiles[j.Payload.InstanceID];ok{return false,"remove local tunnel profile and restart connector before retirement"}
+  return f.retire(ctx,j.Payload.InstanceID,s)
+ }
  switch j.Action{
  case "instance.modpack_install":return f.installModpack(ctx,s,j)
  case "instance.modpack_stage":return f.modpackJob(ctx,j)

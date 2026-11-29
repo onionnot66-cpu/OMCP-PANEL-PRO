@@ -56,6 +56,10 @@ func dispatcher(native *supervisor, multi *fleet) jobExecutor {
 			defer native.mu.Unlock()
 			return native.executeJob(ctx, j)
 		case multi != nil && strings.HasPrefix(j.Action, "instance."):
+            if s := multi.servers[j.Payload.InstanceID]; s != nil {
+                s.mu.Lock()
+                defer s.mu.Unlock()
+            }
 			return multi.execute(ctx, j)
 		default:
 			return executeJob(ctx, j)
