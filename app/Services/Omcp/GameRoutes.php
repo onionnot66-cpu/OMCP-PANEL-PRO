@@ -178,6 +178,17 @@ class GameRoutes
     public function unpublish(int $node, string $id): void
     {
         [$zone, $token] = $this->configuration();
+        // Clear the advertised SRV status before any remote deletion, even
+        // if a provider failure leaves a partially removed route.
+        DB::transaction(function () use ($node, $id, $zone) {
+            $this->instance($node, $id);
+            $r = DB::table('omcp_game_routes')->where('instance_id', $id)->lockForUpdate()->first();
+            abort_unless($r, 404);
+            if ($r->dns_state !== 'none') {
+                abort_unless($r->dns_zone === $zone, 409);
+                DB::table('omcp_game_routes')->where('instance_id', $id)->update(['dns_state' => 'pending', 'srv_published' => false, 'updated_at' => now()]);
+            }
+        });
         DB::transaction(function () use ($node, $id, $zone, $token) {
             $this->instance($node, $id);
             $r = DB::table('omcp_game_routes')->where('instance_id', $id)->lockForUpdate()->first();

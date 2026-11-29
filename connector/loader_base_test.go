@@ -16,6 +16,7 @@ import (
 
 func TestFabricBaseProvisioning(t *testing.T){
  root:=t.TempDir()
+ if e:=os.Chmod(root,0700);e!=nil{t.Fatal(e)}
  var jar bytes.Buffer
  z:=zip.NewWriter(&jar)
  w,e:=z.Create("META-INF/MANIFEST.MF");if e!=nil{t.Fatal(e)}
