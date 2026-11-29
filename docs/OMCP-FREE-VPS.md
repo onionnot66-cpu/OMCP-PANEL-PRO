@@ -17,6 +17,10 @@ See OMCP-STARTUP-SYNC.md for an opt-in startup manifest. Native Java is for
 trusted single-operator workloads only; do not advertise tenant isolation.
 Restricted providers may suspend processes, block ports or prohibit hosting.
 
+## Private panel and connector without systemd
+
+Prepare a fresh UI test installation from a reviewed newer revision using `--prepare-only`, then run `bash scripts/omcp-private-stack.sh --init --memory 2048 --disk 8192 --trusted-native` inside the installed `~/omcp-ui-test` checkout. It starts a loopback HTTPS proxy and panel, creates/enrolls the local node and starts a trusted native connector. Restart with `--run --trusted-native`. Go, Java, a local empty test MariaDB/MySQL database and system CA bundle are required. See `OMCP-PRIVATE-STACK.md`. This is private development only, not a public Cloud Shell hosting service.
+
 ## Private panel UI test
 
 ```bash

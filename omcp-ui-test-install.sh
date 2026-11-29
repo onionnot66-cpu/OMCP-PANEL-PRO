@@ -7,10 +7,11 @@ revision=892557174dcf71d1c61b175ca8b212b83a1ee8ae
 repo=https://github.com/onionnot66-cpu/OMCP-PANEL-PRO.git
 dest="$HOME/omcp-ui-test"
 mode=""
+prepare_only=0
 assets=""
 assets_digest=8855d8c4a4d66fbefdde390194d11be27e68afbe86402569757de5843ab22c4b
 usage() {
-    echo 'Usage: bash omcp-ui-test-install.sh [--check|--auto-db] [--revision FULL_COMMIT_SHA] [--assets /path/to/omcp-panel-assets.zip]' >&2
+    echo 'Usage: bash omcp-ui-test-install.sh [--check|--auto-db] [--revision FULL_COMMIT_SHA] [--prepare-only] [--assets /path/to/omcp-panel-assets.zip]' >&2
     exit 2
 }
 while (( $# )); do
@@ -18,6 +19,9 @@ while (( $# )); do
         --check|--auto-db)
             [[ -z "$mode" ]] || usage
             mode="$1"; shift ;;
+        --prepare-only)
+            [[ "$prepare_only" -eq 0 ]] || usage
+            prepare_only=1; shift ;;
         --revision)
             [[ "$#" -ge 2 && "$2" =~ ^[a-f0-9]{40}$ ]] || usage
             revision="$2"; shift 2 ;;
@@ -172,6 +176,10 @@ php artisan migrate --seed --force
 php artisan route:list --path=api/omcp/v1
 echo 'Create a private test administrator. Enter a new password at the hidden prompt.'
 php artisan p:user:make --admin=1 </dev/tty
+if [[ "$prepare_only" -eq 1 ]]; then
+    echo 'Private test panel prepared. Use the reviewed private stack launcher in the installed revision.'
+    exit 0
+fi
 echo 'UI test installation complete. Local listener only; use private SSH port forwarding if remote.'
 echo 'To restart: cd ~/omcp-ui-test && php artisan serve --host=127.0.0.1 --port=8080'
 echo 'Private UI testing only. OMCP Connect requires a separate HTTPS test setup; not a production deployment.'

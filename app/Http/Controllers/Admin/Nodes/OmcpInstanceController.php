@@ -16,7 +16,14 @@ class OmcpInstanceController extends Controller
         $retirementJobs = DB::table('omcp_jobs')->where('node_id', $node->id)
             ->whereIn('id', $instances->pluck('retirement_job_id')->filter()->all())
             ->select(['id', 'state', 'result', 'expires_at'])->get()->keyBy('id');
-        return view('admin.nodes.view.omcp-instances', compact('node', 'instances', 'retirementJobs'));
+        $connection = DB::table('omcp_connections')->where('node_id', $node->id)->first();
+        $caps = json_decode($connection->capabilities ?? '{}', true) ?: [];
+        $connectorRuntime = $caps['runtime'] ?? null;
+        $liveCreate = !empty($caps['fleet_live_manifest']) && !empty($caps['fleet_provision'])
+            && $connection->last_seen_at && \Illuminate\Support\Carbon::parse($connection->last_seen_at)->gt(now()->subSeconds(90));
+        $nativeTools = $connectorRuntime === 'native' && !empty($caps['fleet_trusted_native_tools']);
+        $selectedOwner = old('owner_id') ? \Pterodactyl\Models\User::query()->find((int) old('owner_id')) : null;
+        return view('admin.nodes.view.omcp-instances', compact('node', 'instances', 'retirementJobs', 'connectorRuntime', 'liveCreate', 'nativeTools', 'selectedOwner'));
     }
 
     public function store(Request $request, Node $node, InstanceRegistry $registry, \Pterodactyl\Services\Omcp\JobService $jobs)

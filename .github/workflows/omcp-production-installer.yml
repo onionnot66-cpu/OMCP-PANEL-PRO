@@ -5,6 +5,7 @@ on:
     paths:
       - 'install-omcp-production.sh'
       - 'scripts/omcp-local-node-install.sh'
+      - 'scripts/omcp-private-stack.sh'
       - '.github/workflows/omcp-production-installer.yml'
   workflow_dispatch:
 permissions:
@@ -18,6 +19,8 @@ jobs:
         run: |
           bash -n install-omcp-production.sh
           bash -n scripts/omcp-local-node-install.sh
+          bash -n scripts/omcp-private-stack.sh
+          if bash scripts/omcp-private-stack.sh; then exit 1; fi
           if bash scripts/omcp-local-node-install.sh; then exit 1; fi
           if bash install-omcp-production.sh; then exit 1; fi
           if bash install-omcp-production.sh --install --domain 'bad;host' --cert /tmp/cert --key /tmp/key; then exit 1; fi

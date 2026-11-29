@@ -21,7 +21,7 @@
 </div>
 <div class="checkbox"><label><input type="checkbox" id="fleetEula"> I have read and accept the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> for installations.</label></div>
 @if (session('omcp_install_job'))
-<div class="alert alert-info">Minecraft installation queued. Job: {{ session('omcp_install_job') }}. The server is not started automatically.</div>
+<div class="alert alert-info" id="omcpCreateProgress" data-url="{{ route('admin.nodes.omcp.diagnostic.result', [$node->id, session('omcp_install_job')]) }}" role="status">Minecraft installation queued. The server is not started automatically.</div>
 @endif
 <pre id="fleetOutput" role="status" style="white-space:pre-wrap;max-height:350px;overflow:auto">No runtime job selected.</pre>
 <div class="row">
@@ -32,13 +32,18 @@
                 @csrf
                 <div class="box-body">
                     <div class="form-group"><label for="name">Server name</label><input id="name" name="name" class="form-control" required maxlength="100" value="{{ old('name') }}"></div>
-                    <div class="form-group"><label for="owner_id">Owner user ID</label><input id="owner_id" name="owner_id" type="number" class="form-control" min="1" required value="{{ old('owner_id') }}"></div>
+                    <div class="form-group"><label for="owner_id">Server owner</label>
+                        <select id="owner_id" name="owner_id" class="form-control" required>
+                            @if ($selectedOwner)<option value="{{ $selectedOwner->id }}" selected>{{ $selectedOwner->username }} · {{ $selectedOwner->email }}</option>@endif
+                        </select>
+                        <p class="text-muted small">Search existing panel accounts by email.</p>
+                    </div>
                     <div class="form-group">
                         <label for="runtime">Required connector runtime</label>
                         <select id="runtime" name="runtime" class="form-control" required>
                             <option value="">Choose a runtime</option>
                             @foreach (['native' => 'Trusted native Java', 'podman' => 'Rootless Podman', 'docker' => 'Rootless Docker'] as $id => $label)
-                                <option value="{{ $id }}" @selected(old('runtime') === $id)>{{ $label }}</option>
+                                <option value="{{ $id }}" @selected(old('runtime', $connectorRuntime) === $id)>{{ $label }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -49,7 +54,7 @@
                     <div class="form-group"><label for="disk_mib">Disk budget (MiB)</label><input id="disk_mib" name="disk_mib" type="number" min="512" max="1073741824" class="form-control" required value="{{ old('disk_mib', 4096) }}"></div>
                 </div>
                 <div class="box-footer">
-                    <div class="checkbox"><label><input name="install_now" value="1" type="checkbox" @checked(old('install_now'))> Install Minecraft immediately after reservation (requires live manifest connector)</label></div>
+                    <div class="checkbox"><label><input name="install_now" value="1" type="checkbox" @checked(old('install_now', $liveCreate)) @disabled(!$liveCreate)> Install Minecraft immediately after reservation (requires live manifest connector)</label></div>
                     <div class="checkbox"><label><input name="accept_eula" value="1" type="checkbox" @checked(old('accept_eula'))> I accept the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> for this server.</label></div>
                     <button type="submit" class="btn btn-primary">Create server</button>
                 </div>
@@ -110,6 +115,8 @@
                                     @if (in_array($instance->runtime, ['docker', 'podman'], true) && !$instance->retirement_job_id)
                                     <a class="btn btn-default btn-xs" href="{{ route('admin.nodes.omcp.instances.modpacks', [$node->id, $instance->id]) }}">Modpack staging</a>
                                     <a class="btn btn-default btn-xs" href="{{ route('admin.nodes.omcp.instances.versions', [$node->id, $instance->id]) }}">Version changer</a>
+                                    @endif
+                                    @if (!$instance->retirement_job_id && (in_array($instance->runtime, ['docker', 'podman'], true) || ($instance->runtime === 'native' && $nativeTools)))
                                     <a class="btn btn-default btn-xs" href="{{ route('admin.nodes.omcp.instances.worlds', [$node->id, $instance->id]) }}">Worlds &amp; backups</a>
                                     @endif
                                     @if (in_array($instance->runtime, ['docker', 'podman'], true) && in_array($instance->software, ['paper', 'purpur'], true) && !$instance->retirement_job_id)
@@ -218,6 +225,27 @@
 @section('footer-scripts')
     @parent
     <script>
+        if ($.fn.select2) {
+            $('#owner_id').select2({
+                width:'100%', placeholder:'Search by email',
+                ajax:{url:'{{ route('admin.users.json') }}',dataType:'json',delay:300,
+                    data:params=>({'filter[email]':params.term||''}),
+                    processResults:items=>({results:items.map(user=>({id:user.id,text:user.username+' · '+user.email}))})
+                }, minimumInputLength:2
+            });
+        }
+        const creationProgress=$('#omcpCreateProgress');
+        if (creationProgress.length) {
+            let attempts=0;
+            function pollCreation(){
+                $.getJSON(creationProgress.data('url')).done(job=>{
+                    creationProgress.text('Minecraft installation: '+job.state+(job.result?' · '+job.result:''));
+                    if(['queued','running'].includes(job.state)&&++attempts<260)setTimeout(pollCreation,5000);
+                    else if(job.state==='succeeded')creationProgress.removeClass('alert-info').addClass('alert-success');
+                    else if(['failed','expired'].includes(job.state))creationProgress.removeClass('alert-info').addClass('alert-danger');
+                }).fail(()=>creationProgress.text('Installation status unavailable; check the instance controls.'));
+            }pollCreation();
+        }
         let loadedFile = null;
         $('#fleetFileInstance, #fleetFileName').on('change input', function () { loadedFile = null; });
         $('#fleetFileUpload').on('change', async function () {
