@@ -98,12 +98,12 @@ class OmcpWorldController extends Controller
     {
         $this->instance($node, $instance);
         $data = $request->validate([
-            'action' => 'required|in:world_list,world_backup_list,world_backup,world_restore,world_activate',
+            'action' => 'required|in:world_list,world_backup_list,world_backup,world_restore,world_activate,world_full_backup_list,world_full_backup,world_full_restore',
             'world' => ['required_if:action,world_backup,world_restore,world_activate', 'nullable', 'regex:/\A[A-Za-z0-9][A-Za-z0-9_-]{0,47}\z/'],
-            'backup_id' => 'required_if:action,world_restore|nullable|uuid',
-            'backup_sha256' => ['required_if:action,world_restore', 'nullable', 'regex:/\A[a-f0-9]{64}\z/'],
+            'backup_id' => 'required_if:action,world_restore,world_full_restore|nullable|uuid',
+            'backup_sha256' => ['required_if:action,world_restore,world_full_restore', 'nullable', 'regex:/\A[a-f0-9]{64}\z/'],
         ]);
-        if (!in_array($data['action'], ['world_list', 'world_backup_list'], true)) {
+        if (!in_array($data['action'], ['world_list', 'world_backup_list', 'world_full_backup_list'], true)) {
             abort_unless($request->boolean('confirmed'), 422, 'Explicit world operation confirmation required.');
         }
         $job = $registry->dispatch($node->id, $instance, $data['action'], false, $jobs, array_filter($data, static fn ($v) => $v !== null));

@@ -36,6 +36,15 @@
     </div>
 </div>
 <div class="box box-primary">
+    <div class="box-header with-border"><h3 class="box-title">Full server snapshots</h3></div>
+    <div class="box-body">
+        <p>Stop the isolated server first. Snapshots include all regular game files and directories (up to 4 GiB, 100,000 entries). Restore requires the same software, version, runtime and port. The previous server directory is retained; a local operator must archive it before another restore. No automatic deletion.</p>
+        <button type="button" id="fullBackupRefresh" class="btn btn-default worldAction">Refresh snapshots</button>
+        <button type="button" id="fullBackupCreate" class="btn btn-primary worldAction">Create server snapshot</button>
+        <div id="fullBackupList" style="margin-top:12px"></div>
+    </div>
+</div>
+<div class="box box-primary">
     <div class="box-header with-border"><h3 class="box-title">World ZIP transfer</h3></div>
     <div class="box-body">
         <p>Upload a ZIP with level.dat at its root. Up to 256 MiB per transfer. Select the same ZIP and world name to resume an interrupted upload. Import creates a new world. Backup exports are available for one hour.</p>
@@ -95,6 +104,19 @@
         });
         if (!items.length) list.text('No local backups.');
     }
+    function renderFullBackups(items) {
+        const list = $('#fullBackupList').empty();
+        items.forEach(item => {
+            const row = $('<div>').addClass('well well-sm');
+            $('<strong>').text(item.software + ' ' + item.version + ' · ' + item.bytes + ' bytes').appendTo(row);
+            $('<p>').css('overflow-wrap','anywhere').text(item.id + ' | SHA-256: ' + item.sha256).appendTo(row);
+            $('<button type="button">').addClass('btn btn-warning btn-xs worldAction').text('Restore server').on('click', () => {
+                if (window.confirm('Replace the stopped server with this snapshot? The old directory will be retained outside the game.')) submit({action:'world_full_restore',backup_id:item.id,backup_sha256:item.sha256,confirmed:1});
+            }).appendTo(row);
+            row.appendTo(list);
+        });
+        if (!items.length) list.text('No full server snapshots.');
+    }
     function submit(body) {
         if (busy) return;
         busy = true; $('.worldAction').prop('disabled',true);
@@ -110,6 +132,7 @@
                         try {
                             if (job.state==='succeeded' && body.action==='world_list') renderWorlds(JSON.parse(job.result));
                             if (job.state==='succeeded' && body.action==='world_backup_list') renderBackups(JSON.parse(job.result));
+                            if (job.state==='succeeded' && body.action==='world_full_backup_list') renderFullBackups(JSON.parse(job.result));
                         } catch (_) {status.text('Invalid world result.');}
                         finish();
                     }).fail(() => {status.text('Job unavailable.');finish();});
@@ -196,6 +219,8 @@
     });
     $('#worldRefresh').on('click',()=>submit({action:'world_list'}));
     $('#backupRefresh').on('click',()=>submit({action:'world_backup_list'}));
+    $('#fullBackupRefresh').on('click',()=>submit({action:'world_full_backup_list'}));
+    $('#fullBackupCreate').on('click',()=>{if(window.confirm('Create a full offline server snapshot?'))submit({action:'world_full_backup',confirmed:1});});
 })();
 </script>
 @endsection

@@ -91,6 +91,7 @@ func(f *fleet) execute(ctx context.Context,j job)(bool,string){
  info,err:=os.Lstat(s.dir)
  if err!=nil&&!os.IsNotExist(err){return false,"instance directory unavailable"}
  if err==nil&&(!info.IsDir()||info.Mode().Perm()&0077!=0){return false,"unsafe instance directory"}
+ if f.fullRestoreBlocked(j.Payload.InstanceID){return false,"unfinished full restore; reconcile locally before further actions"}
  if f.versionBlocked(j.Payload.InstanceID)&&j.Action!="instance.version_inspect"{return false,"unfinished version change; inspect or repair locally"}
  if j.Action=="instance.retire"{
   if _,ok:=f.tunnelProfiles[j.Payload.InstanceID];ok{return false,"remove local tunnel profile and restart connector before retirement"}
@@ -98,6 +99,7 @@ func(f *fleet) execute(ctx context.Context,j job)(bool,string){
   return f.retire(ctx,j.Payload.InstanceID,s)
  }
  switch j.Action{
+ case "instance.world_full_backup_list","instance.world_full_backup","instance.world_full_restore":return f.fullBackupJob(ctx,s,j)
  case "instance.modpack_install":return f.installModpack(ctx,s,j)
  case "instance.modpack_stage":return f.modpackJob(ctx,j)
  case "instance.version_change","instance.version_inspect":return f.versionJob(ctx,s,j)
