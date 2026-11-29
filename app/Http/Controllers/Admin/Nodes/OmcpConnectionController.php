@@ -75,13 +75,15 @@ class OmcpConnectionController extends Controller
         $origin = rtrim((string) config('app.url'), '/');
         $url = parse_url($origin);
         abort_unless(is_array($url) && ($url['scheme'] ?? '') === 'https' && !empty($url['host']) && !isset($url['user']) && !isset($url['pass']) && empty($url['path']) && empty($url['query']) && empty($url['fragment']), 422, 'Configure an HTTPS panel origin first.');
+        $revision = (string) config('omcp.connector_revision');
+        abort_unless(preg_match('/\\A[a-f0-9]{40}\\z/', $revision), 503, 'Configure an approved connector revision.');
         $token = $service->issue($node->id, (bool) ($data['rotate'] ?? false));
         abort_unless($token !== null, 409, 'Enrollment exists. Explicitly rotate to revoke it.');
 
         return response()->json([
             'token' => $token,
             'expires_in' => 900,
-            'command' => 'curl --proto =https -fL --retry 3 https://raw.githubusercontent.com/onionnot66-cpu/OMCP-PANEL-PRO/60e598b11219081a7cc0dd8de8c3b5d02b733ebf/omcp-connect-install.sh -o omcp-connect-install.sh && bash omcp-connect-install.sh --panel ' . escapeshellarg($origin) . ' --node ' . $node->id,
+            'command' => 'curl --proto =https -fL --retry 3 https://raw.githubusercontent.com/onionnot66-cpu/OMCP-PANEL-PRO/' . $revision . '/omcp-connect-install.sh -o omcp-connect-install.sh && bash omcp-connect-install.sh --revision ' . $revision . ' --panel ' . escapeshellarg($origin) . ' --node ' . $node->id,
         ])->header('Cache-Control', 'no-store');
     }
 }

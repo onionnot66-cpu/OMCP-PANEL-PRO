@@ -12,7 +12,7 @@ use Pterodactyl\Services\Omcp\EnrollmentService;
 
 class BootstrapNodeCommand extends Command
 {
-    protected $signature = 'omcp:node:bootstrap {--memory= : Explicit node RAM budget in MiB} {--disk= : Explicit disk budget in MiB} {--name=OMCP Local : Local node name}';
+    protected $signature = 'omcp:node:bootstrap {--memory= : Explicit node RAM budget in MiB} {--disk= : Explicit disk budget in MiB} {--name=OMCP Local : Local node name} {--json : Emit only a machine-readable enrollment receipt}';
     protected $description = 'Create a dedicated local OMCP node and single-use connector enrollment token';
 
     public function handle(NodeCreationService $nodes, EnrollmentService $enrollment): int
@@ -44,6 +44,10 @@ class BootstrapNodeCommand extends Command
             return [$node, $token];
         });
 
+        if ($this->option('json')) {
+            $this->line(json_encode(['node_id' => $node->id, 'token' => $token], JSON_THROW_ON_ERROR));
+            return self::SUCCESS;
+        }
         $this->info('Dedicated local OMCP node ID: ' . $node->id);
         $this->warn('Private enrollment token, expires in 15 minutes. Do not share or log.');
         $this->line($token);

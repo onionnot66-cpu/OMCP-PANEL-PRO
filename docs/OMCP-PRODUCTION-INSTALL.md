@@ -17,6 +17,10 @@ The separate OMCP Connect installer enrolls a non-root node using a one-time tok
 
 No live public deployment, load test or security audit is implied by CI. Use private UI testing on limited free environments where systemd/root are unavailable.
 
+## Automatic local node candidate
+
+A fresh production installation can additionally create and enroll a trusted native local node and install its systemd service. Supply an explicitly reviewed commit containing `scripts/omcp-local-node-install.sh`, `--trusted-native-node --local-node-memory MIB --local-node-disk MIB`. Go and Java must already be installed. Node creation is non-public and outbound HTTPS; no Docker or Wings is installed. Only trusted administrators/workloads may use this native mode. Resource budgets are not hard per-tenant isolation. The standalone node script can also be run after installing a matching newer panel. See `OMCP-LOCAL-NODE.md`.
+
 ## Verified application pin
 
 The initial deployment candidate is pinned to `892557174dcf71d1c61b175ca8b212b83a1ee8ae`, with green [panel CI](https://github.com/onionnot66-cpu/OMCP-PANEL-PRO/actions/runs/46292211493) and [connector CI](https://github.com/onionnot66-cpu/OMCP-PANEL-PRO/actions/runs/46292211499). The private UI installer and connector installer use the same application revision. Newer SFTP archive exchange changes on main are excluded until the final combined panel checks pass. The deployment script has syntax/argument checks, not a completed HTTPS VM deployment test. The already pinned application can show an older enrollment script URL; use the updated connector installer from the repository for this release rather than an older generated command.

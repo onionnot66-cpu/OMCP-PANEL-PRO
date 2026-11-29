@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-revision=892557174dcf71d1c61b175ca8b212b83a1ee8ae
+revision=95f349ad0a624c8b7d8ac6ac35b127b800c0a4e4
 repo=https://github.com/onionnot66-cpu/OMCP-PANEL-PRO.git
 root=/var/www/omcp-panel
 home=/var/lib/omcp-panel
@@ -15,12 +15,16 @@ site=/etc/nginx/sites-available/omcp-panel.conf
 enabled=/etc/nginx/sites-enabled/omcp-panel.conf
 units=/etc/systemd/system
 relayEnv=/etc/omcp-console.env
-mode='' domain='' cert='' key=''
+mode='' domain='' cert='' key='' custom_revision='' local_memory='' local_disk='' trusted_native=0
 fail(){ printf '%s\n' "$*" >&2; exit 1; }
-usage(){ echo 'Usage: sudo bash install-omcp-production.sh --check|--install --domain panel.example.com --cert /absolute/fullchain.pem --key /absolute/privkey.pem' >&2; exit 2; }
+usage(){ echo 'Usage: sudo bash install-omcp-production.sh --check|--install --domain panel.example.com --cert /absolute/fullchain.pem --key /absolute/privkey.pem [--revision FULL_SHA] [--trusted-native-node --local-node-memory MIB --local-node-disk MIB]'  >&2; exit 2; }
 while (($#)); do
  case "$1" in
   --check|--install) [[ -z $mode ]] || usage; mode=$1; shift ;;
+  --revision) (($# >= 2)) || usage; [[ -z $custom_revision && $2 =~ ^[a-f0-9]{40}$ ]] || usage; revision=$2; custom_revision=1; shift 2 ;;
+  --trusted-native-node) [[ $trusted_native == 0 ]] || usage; trusted_native=1; shift ;;
+  --local-node-memory) (($# >= 2)) || usage; [[ -z $local_memory && $2 =~ ^[1-9][0-9]{2,6}$ ]] || usage; local_memory=$2; shift 2 ;;
+  --local-node-disk) (($# >= 2)) || usage; [[ -z $local_disk && $2 =~ ^[1-9][0-9]{2,9}$ ]] || usage; local_disk=$2; shift 2 ;;
   --domain) (($# >= 2)) || usage; [[ -z $domain ]] || usage; domain=$2; shift 2 ;;
   --cert) (($# >= 2)) || usage; [[ -z $cert ]] || usage; cert=$2; shift 2 ;;
   --key) (($# >= 2)) || usage; [[ -z $key ]] || usage; key=$2; shift 2 ;;
@@ -28,6 +32,13 @@ while (($#)); do
  esac
 done
 [[ -n $mode && $domain =~ ^[a-z0-9][a-z0-9.-]{1,251}[a-z0-9]$ && $domain == *.* && $domain != *..* ]] || usage
+if [[ $trusted_native == 1 ]]; then
+ [[ -n $custom_revision && -n $local_memory && -n $local_disk ]] || fail "Automatic native node setup requires an explicit revision and both budgets."
+ ((local_memory >= 128 && local_memory <= 1048576 && local_disk >= 512 && local_disk <= 1073741824)) || fail "Invalid local node budgets."
+ for cmd in go java; do command -v "$cmd" >/dev/null || fail "Missing native prerequisite: $cmd"; done
+else
+ [[ -z $local_memory && -z $local_disk ]] || usage
+fi
 for p in "$cert" "$key"; do
  [[ $p =~ ^/[A-Za-z0-9_./+-]+$ && -f $p && -r $p ]] || fail "Use readable absolute certificate/key paths without whitespace."
 done
@@ -77,6 +88,7 @@ as_panel git -C "$root" fetch --depth 1 --no-tags "$repo" "$revision"
 [[ $(as_panel git -C "$root" rev-parse FETCH_HEAD) == "$revision" ]]
 as_panel git -C "$root" checkout --detach FETCH_HEAD
 cd "$root"
+if [[ $trusted_native == 1 ]]; then test -f scripts/omcp-local-node-install.sh || fail 'Selected revision does not contain automatic local node setup.'; fi
 for p in storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache; do install -d -o "$account" -g "$account" -m 0700 "$p"; done
 dbpass=$(openssl rand -hex 32)
 appkey=$(php -r 'echo "base64:".base64_encode(random_bytes(32));')
@@ -120,6 +132,7 @@ RECAPTCHA_ENABLED=false
 PTERODACTYL_TELEMETRY_ENABLED=false
 OMCP_CONSOLE_PUSH_SECRET=$pushsecret
 OMCP_CONSOLE_PORT=8766
+OMCP_CONNECTOR_REVISION=$revision
 ENV
 chown "$account:$account" .env
 chmod 0600 .env
@@ -292,4 +305,8 @@ done
 printf '\nOMCP candidate installed at https://%s\n' "$domain"
 echo "Create the first administrator privately: cd $root && sudo -u $account php artisan p:user:make --admin=1"
 echo "Configure SMTP (currently disabled), backups, firewall and TLS renewal before real use."
-echo "Connector enrollment and trusted fleet configuration are separate. No Docker or Wings installed."
+if [[ $trusted_native == 1 ]]; then
+ bash "$root/scripts/omcp-local-node-install.sh" --memory "$local_memory" --disk "$local_disk" --trusted-native
+else
+ echo "Connector enrollment and trusted fleet configuration are separate. No Docker or Wings installed."
+fi

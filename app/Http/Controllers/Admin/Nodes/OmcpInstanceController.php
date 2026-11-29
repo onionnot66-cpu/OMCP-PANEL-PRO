@@ -23,6 +23,7 @@ class OmcpInstanceController extends Controller
     {
         $request->validate(['install_now' => 'sometimes|boolean', 'accept_eula' => 'required_if:install_now,1|nullable|accepted']);
         $install = $request->boolean('install_now');
+        abort_unless(!$install || $request->boolean('accept_eula'), 422, 'Explicit Minecraft EULA acceptance required.');
         $input = $request->only(['owner_id', 'name', 'runtime', 'software', 'version', 'port', 'memory_mib', 'disk_mib']);
         $job = DB::transaction(function () use ($node, $registry, $jobs, $input, $install) {
             $id = $registry->reserve($node->id, $input);

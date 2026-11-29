@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'install-omcp-production.sh'
+      - 'scripts/omcp-local-node-install.sh'
       - '.github/workflows/omcp-production-installer.yml'
   workflow_dispatch:
 permissions:
@@ -16,5 +17,7 @@ jobs:
       - name: Shell syntax and invalid invocation
         run: |
           bash -n install-omcp-production.sh
+          bash -n scripts/omcp-local-node-install.sh
+          if bash scripts/omcp-local-node-install.sh; then exit 1; fi
           if bash install-omcp-production.sh; then exit 1; fi
           if bash install-omcp-production.sh --install --domain 'bad;host' --cert /tmp/cert --key /tmp/key; then exit 1; fi
