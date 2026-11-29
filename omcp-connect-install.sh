@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 
 # Development installer; compiles a pinned revision without sudo.
-revision=ef03a56fb83fd8c53af04cdb3802866062f11191
+revision=892557174dcf71d1c61b175ca8b212b83a1ee8ae
 repo=https://github.com/onionnot66-cpu/OMCP-PANEL-PRO.git
 if [[ "$(uname -s)" != Linux ]]; then echo "Linux required." >&2; exit 1; fi
 for cmd in go git mktemp install; do

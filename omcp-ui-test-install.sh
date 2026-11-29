@@ -3,12 +3,12 @@ set -Eeuo pipefail
 umask 077
 
 # Fresh loopback-only UI installation, pinned to a successful panel smoke build.
-revision=1aecef3a9323c2985b1fdc9b1203ec200b60d501
+revision=892557174dcf71d1c61b175ca8b212b83a1ee8ae
 repo=https://github.com/onionnot66-cpu/OMCP-PANEL-PRO.git
 dest="$HOME/omcp-ui-test"
 mode=""
 assets=""
-assets_digest=d390658acee74a10cdef53f2d3e9854caa5bc5f699503a8f760b84c687d90416
+assets_digest=8855d8c4a4d66fbefdde390194d11be27e68afbe86402569757de5843ab22c4b
 usage() {
     echo 'Usage: bash omcp-ui-test-install.sh [--check|--auto-db] [--assets /path/to/omcp-panel-assets.zip]' >&2
     exit 2
@@ -45,7 +45,7 @@ preflight() {
             echo 'Asset ZIP must be a readable regular file.'; failed=1
         elif command -v sha256sum >/dev/null; then
             if [[ "$(sha256sum < "$assets" | cut -d ' ' -f 1)" != "$assets_digest" ]]; then
-                echo 'Asset archive checksum mismatch. Download the artifact from run 46172256214.'; failed=1
+                echo 'Asset archive checksum mismatch. Download the artifact from run 46292211493.'; failed=1
             else
                 echo 'Verified pinned CI asset archive; Node/Yarn build will be skipped.'
             fi

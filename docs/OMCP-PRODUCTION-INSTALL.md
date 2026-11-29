@@ -16,3 +16,7 @@ The script creates a dedicated service account, restricted DB account and fresh 
 The separate OMCP Connect installer enrolls a non-root node using a one-time token. Configure locally authorized fleet manifests and runtime flags; the installer does not automatically create a node or grant trusted owner controls. Native mode remains optional without Docker/Wings. Existing legacy Wings features are not automatically migrated.
 
 No live public deployment, load test or security audit is implied by CI. Use private UI testing on limited free environments where systemd/root are unavailable.
+
+## Verified application pin
+
+The initial deployment candidate is pinned to `892557174dcf71d1c61b175ca8b212b83a1ee8ae`, with green [panel CI](https://github.com/onionnot66-cpu/OMCP-PANEL-PRO/actions/runs/46292211493) and [connector CI](https://github.com/onionnot66-cpu/OMCP-PANEL-PRO/actions/runs/46292211499). The private UI installer and connector installer use the same application revision. Newer SFTP archive exchange changes on main are excluded until the final combined panel checks pass. The deployment script has syntax/argument checks, not a completed HTTPS VM deployment test. The already pinned application can show an older enrollment script URL; use the updated connector installer from the repository for this release rather than an older generated command.

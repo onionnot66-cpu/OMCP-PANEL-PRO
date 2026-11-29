@@ -1,3 +1,19 @@
+# OMCP Panel
+
+OMCP is an experimental game-hosting panel based on the upstream Pterodactyl panel, with OMCP Connect as its separate node connector. Native trusted Minecraft runtime does not require Wings or Docker; advanced isolated workflows require explicitly configured rootless Docker/Podman. Not a production-ready multi-tenant hosting platform.
+
+- [Fresh Ubuntu HTTPS deployment candidate](docs/OMCP-PRODUCTION-INSTALL.md)
+- [OMCP Connect configuration](connector/README.md)
+- [Modpacks and loader bases](docs/OMCP-MODPACKS.md)
+- [SFTP staging](docs/OMCP-SFTP.md)
+- [Networking and Minecraft SRV](docs/OMCP-NETWORKING.md)
+- [Reverse SSH forwarding](docs/OMCP-SSH-TUNNEL.md)
+- [Live console](docs/OMCP-LIVE-CONSOLE.md)
+
+The initial installer pin is `892557174dcf71d1c61b175ca8b212b83a1ee8ae`. Review the deployment prerequisites and limitations before installation. [Panel CI](https://github.com/onionnot66-cpu/OMCP-PANEL-PRO/actions/runs/46292211493) and [connector CI](https://github.com/onionnot66-cpu/OMCP-PANEL-PRO/actions/runs/46292211499) passed for this application revision. Installer deployment itself still needs a real VPS smoke test.
+
+## Upstream project attribution and documentation
+
 <p align="center">
   <a href="https://pterodactyl.io">
     <picture>

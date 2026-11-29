@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-revision=914398d0f534df7d6637939a526da2ab2c7f676c
+revision=892557174dcf71d1c61b175ca8b212b83a1ee8ae
 repo=https://github.com/onionnot66-cpu/OMCP-PANEL-PRO.git
 root=/var/www/omcp-panel
 home=/var/lib/omcp-panel
