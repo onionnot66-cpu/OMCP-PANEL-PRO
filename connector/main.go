@@ -214,6 +214,11 @@ func run() error {
 }
 
 func main() {
+ if len(os.Args)>1 && os.Args[1]=="sftp-direct" {
+  ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer cancel()
+  if err:=runDirectSFTP(ctx,os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}
+  return
+ }
  if len(os.Args)>1 && os.Args[1]=="loader-base" {
   ctx,cancel:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM);defer cancel()
   if err:=runLoaderBase(ctx,os.Args[2:]);err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}

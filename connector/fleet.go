@@ -96,6 +96,7 @@ func(f *fleet) execute(ctx context.Context,j job)(bool,string){
  info,err:=os.Lstat(s.dir)
  if err!=nil&&!os.IsNotExist(err){return false,"instance directory unavailable"}
  if err==nil&&(!info.IsDir()||info.Mode().Perm()&0077!=0){return false,"unsafe instance directory"}
+ if f.directSFTPBlocked(j.Payload.InstanceID){return false,"direct SFTP maintenance guard active; stop and reconcile the session locally"}
  if f.fullRestoreBlocked(j.Payload.InstanceID){return false,"unfinished full restore; reconcile locally before further actions"}
  if f.versionBlocked(j.Payload.InstanceID)&&j.Action!="instance.version_inspect"{return false,"unfinished version change; inspect or repair locally"}
  if j.Action=="instance.retire"{

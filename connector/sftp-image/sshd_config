@@ -1,0 +1,26 @@
+Port 2222
+ListenAddress 0.0.0.0
+HostKey /omcp-keys/host_key
+PidFile /run/sshd/sshd.pid
+AllowUsers root
+AuthorizedKeysFile /omcp-keys/authorized_keys
+StrictModes yes
+PermitRootLogin forced-commands-only
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthenticationMethods publickey
+PermitEmptyPasswords no
+UsePAM no
+PermitUserEnvironment no
+PermitUserRC no
+PermitTTY no
+DisableForwarding yes
+AllowTcpForwarding no
+X11Forwarding no
+PermitTunnel no
+MaxAuthTries 3
+MaxSessions 1
+Subsystem sftp internal-sftp
+ChrootDirectory /jail
+ForceCommand internal-sftp -d /server -u 0077 -P symlink,hardlink,setstat,fsetstat,lsetstat
