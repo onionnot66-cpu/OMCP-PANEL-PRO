@@ -39,6 +39,8 @@ func (p installedPack) launchPath() (string, error) {
 	switch {
 	case p.Base.Launch == "jar":
 		return "server.jar", nil
+	case p.Base.Launch == "quilt_jar" && p.Pack.Loader == "quilt":
+		return "quilt-server-launch.jar", nil
 	case p.Base.Launch == "forge_args" && p.Pack.Loader == "forge":
 		return "libraries/net/minecraftforge/forge/"+v+"-"+l+"/unix_args.txt", nil
 	case p.Base.Launch == "neoforge_args" && p.Pack.Loader == "neoforge":
@@ -60,7 +62,7 @@ func packContentPath(name string) bool {
 }
 
 func packBasePath(name string) bool {
-	return validWorldPath(name) && (name=="server.jar" || name=="fabric-server-launcher.properties" ||
+	return validWorldPath(name) && (name=="server.jar" || name=="fabric-server-launcher.properties" || name=="quilt-server-launch.jar" || name=="quilt-server-launcher.properties" ||
 		name=="minecraft_server.jar" || strings.HasPrefix(name,"libraries/") || strings.HasPrefix(name,"versions/") ||
 		strings.HasPrefix(name,".fabric/") || strings.HasPrefix(name,".quilt/"))
 }

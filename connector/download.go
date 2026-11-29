@@ -27,7 +27,7 @@ var releaseVersion=regexp.MustCompile("^[0-9]+(\\.[0-9]+){1,3}$")
 var allowedDownloadHosts=map[string]bool{
  "piston-meta.mojang.com":true,"piston-data.mojang.com":true,
  "launcher.mojang.com":true,"launchermeta.mojang.com":true,
- "meta.fabricmc.net":true,"fill.papermc.io":true,"fill-data.papermc.io":true,"api.purpurmc.org":true,
+ "meta.fabricmc.net":true,"maven.minecraftforge.net":true,"maven.neoforged.net":true,"maven.quiltmc.org":true,"fill.papermc.io":true,"fill-data.papermc.io":true,"api.purpurmc.org":true,
 }
 func safeDownloadURL(raw string)bool{
  u,err:=url.Parse(raw)

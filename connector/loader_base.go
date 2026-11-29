@@ -71,6 +71,8 @@ func fabricBase(ctx context.Context,root,mc,loader,installer,expected,image stri
 }
 func runLoaderBase(ctx context.Context,args []string)error{
  fs:=flag.NewFlagSet("loader-base",flag.ContinueOnError)
+ family:=fs.String("family","fabric","fabric, forge, neoforge or quilt")
+ engine:=fs.String("engine","podman","rootless installer engine for non-Fabric builds")
  root:=fs.String("root","","private loader base directory")
  mc:=fs.String("minecraft","","exact Minecraft version")
  loader:=fs.String("loader","","exact Fabric loader version")
@@ -79,7 +81,9 @@ func runLoaderBase(ctx context.Context,args []string)error{
  image:=fs.String("image","","approved local Java image ID")
  if e:=fs.Parse(args);e!=nil{return e}
  if fs.NArg()!=0||os.Geteuid()==0{return errors.New("run as dedicated non-root connector operator")}
- if e:=fabricBase(ctx,*root,*mc,*loader,*installer,*sha,*image);e!=nil{return e}
- fmt.Println("Fabric base ZIP and profile created. No launcher executed; first start may download dependencies.")
+ if *family=="fabric"{
+  if e:=fabricBase(ctx,*root,*mc,*loader,*installer,*sha,*image);e!=nil{return e}
+ }else{if e:=buildLoaderBase(ctx,*root,*family,*mc,*loader,*installer,*sha,*image,*engine);e!=nil{return e}}
+ fmt.Println("Approved loader base ZIP and profile created. Minecraft itself was not started.")
  return nil
 }

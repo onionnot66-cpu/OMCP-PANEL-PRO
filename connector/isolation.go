@@ -154,7 +154,7 @@ func (r *containerRuntime) command(dir string, heap int) (*exec.Cmd, error) {
 		var p installedPack
 		if json.Unmarshal(data,&p)!=nil || p.Base.Image!=r.image{return nil,errors.New("modpack Java image differs from approved installation")}
 		entry,err:=p.launchPath();if err!=nil{return nil,err}
-		if entry!="server.jar"{args=append(args[:len(args)-3],"@"+entry,"nogui")}
+		if strings.HasSuffix(entry,".jar"){args[len(args)-2]=entry}else{args=append(args[:len(args)-3],"@"+entry,"nogui")}
 	}else if !os.IsNotExist(err){return nil,err}
 	return r.cmd(context.Background(), args...), nil
 }
