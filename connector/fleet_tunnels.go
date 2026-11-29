@@ -56,7 +56,7 @@ func(f *fleet) loadTunnelProfiles(path string)error{
 func(f *fleet) runTunnels(ctx context.Context){
  var wg sync.WaitGroup
  for id,profile:=range f.tunnelProfiles{
-  s:=f.servers[id]
+  s,_:=f.lookup(id)
   wg.Add(1)
   go func(s *supervisor,t tunnelConfig){
    defer wg.Done()
@@ -70,7 +70,7 @@ func(f *fleet) runTunnels(ctx context.Context){
   }(s,profile)
  }
  for id,profile:=range f.providerProfiles{
-  s:=f.servers[id]
+  s,_:=f.lookup(id)
   wg.Add(1)
   go func(s *supervisor,p providerProfile){
    defer wg.Done()

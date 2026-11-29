@@ -19,10 +19,22 @@ class OmcpInstanceController extends Controller
         return view('admin.nodes.view.omcp-instances', compact('node', 'instances', 'retirementJobs'));
     }
 
-    public function store(Request $request, Node $node, InstanceRegistry $registry)
+    public function store(Request $request, Node $node, InstanceRegistry $registry, \Pterodactyl\Services\Omcp\JobService $jobs)
     {
-        $registry->reserve($node->id, $request->only(['owner_id', 'name', 'runtime', 'software', 'version', 'port', 'memory_mib', 'disk_mib']));
-        return redirect()->route('admin.nodes.omcp.instances', $node->id);
+        $request->validate(['install_now' => 'sometimes|boolean', 'accept_eula' => 'required_if:install_now,1|nullable|accepted']);
+        $install = $request->boolean('install_now');
+        $input = $request->only(['owner_id', 'name', 'runtime', 'software', 'version', 'port', 'memory_mib', 'disk_mib']);
+        $job = DB::transaction(function () use ($node, $registry, $jobs, $input, $install) {
+            $id = $registry->reserve($node->id, $input);
+            if (!$install) {
+                return null;
+            }
+            $connection = DB::table('omcp_connections')->where('node_id', $node->id)->lockForUpdate()->first();
+            $caps = json_decode($connection->capabilities ?? '{}', true) ?: [];
+            abort_unless(!empty($caps['fleet_live_manifest']) && !empty($caps['fleet_provision']), 409, 'Start an updated connector with live manifest sync and provisioning, or reserve without installation.');
+            return $registry->dispatch($node->id, $id, 'install', true, $jobs);
+        });
+        return redirect()->route('admin.nodes.omcp.instances', $node->id)->with('omcp_install_job', $job);
     }
 
     public function action(Request $request, Node $node, string $instance, InstanceRegistry $registry, \Pterodactyl\Services\Omcp\JobService $jobs)

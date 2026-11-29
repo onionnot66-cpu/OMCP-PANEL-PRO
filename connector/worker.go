@@ -48,6 +48,7 @@ func serveConnector(ctx context.Context, c config, native *supervisor, multi *fl
 		caps["fleet_console_input"] = multi != nil && multi.allowConsole
 		caps["fleet_retire"] = multi != nil && (multi.backend == "podman" || multi.backend == "docker")
 		caps["fleet_owner_controls"] = multi != nil && multi.allowOwnerControls && (multi.backend == "docker" || multi.backend == "podman")
+		caps["fleet_live_manifest"] = multi != nil && multi.liveManifest != nil
 		caps["fleet_enabled"] = multi != nil
 		caps["fleet_provision"] = multi != nil && multi.provision
 		caps["native_enabled"] = native != nil
@@ -62,9 +63,9 @@ func serveConnector(ctx context.Context, c config, native *supervisor, multi *fl
 		}
 		payload["runtime"] = runtimeName
 		if multi != nil && multi.allowLiveConsole && multi.allowOwnerControls && (multi.backend == "docker" || multi.backend == "podman") {
-			snapshots := make([]map[string]string, 0, len(multi.servers))
+			snapshots := make([]map[string]string, 0, 32)
 			for id, grant := range grants {
-				if server, ok := multi.servers[id]; ok {
+				if server, _ := multi.lookup(id); server != nil {
 					snapshots = append(snapshots, map[string]string{"instance_id": id, "generation": grant.generation, "output": server.console.snapshotSince(grant.cursor)})
 				}
 			}
@@ -83,8 +84,8 @@ func serveConnector(ctx context.Context, c config, native *supervisor, multi *fl
         if err==nil && ack.OK && multi!=nil && multi.allowLiveConsole && multi.allowOwnerControls {
             next:=map[string]liveGrant{}
             for id,generation:=range ack.LiveGrants{
-                server,ok:=multi.servers[id]
-                if !ok||!instanceIDPattern.MatchString(generation){continue}
+                server,_:=multi.lookup(id)
+                if server==nil||!instanceIDPattern.MatchString(generation){continue}
                 if old,ok:=grants[id];ok&&old.generation==generation{next[id]=old}else{
                     next[id]=liveGrant{generation,server.console.cursor()}
                 }

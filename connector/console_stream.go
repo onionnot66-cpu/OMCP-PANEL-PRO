@@ -45,7 +45,7 @@ func pushConsoleFrames(ctx context.Context,c config,f *fleet,updates <-chan map[
 		case <-tick.C:
 			var frames []consoleFrame
 			for id,g:=range cursors{
-				server:=f.servers[id];if server==nil{continue}
+				server,_:=f.lookup(id);if server==nil{continue}
 				first,end,data:=server.console.delta(g.cursor);if len(data)==0{continue}
 				frames=append(frames,consoleFrame{id,g.generation,stream,first,end,first!=g.cursor,base64.StdEncoding.EncodeToString(data)})
 			}

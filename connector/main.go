@@ -92,7 +92,7 @@ func run() error {
  allowConsole := flag.Bool("allow-native-console",false,"enable restricted Minecraft console commands from admin")
  fleetRoot:=flag.String("trusted-fleet-root","","private directory for locally authorized instances")
  fleetManifest:=flag.String("trusted-fleet-manifest","","private JSON allowlist of instance IDs, ports and heap budgets")
- syncManifest:=flag.Bool("sync-fleet-manifest",false,"authorize panel reservations at startup within local memory and port bounds")
+ syncManifest:=flag.Bool("sync-fleet-manifest",false,"authorize panel reservations at startup and on new jobs within local bounds")
  syncPortStart:=flag.Int("fleet-port-start",25565,"first allowed TCP port for synced reservations")
  syncPortEnd:=flag.Int("fleet-port-end",25664,"last allowed TCP port for synced reservations")
  fleetBudget:=flag.Int("trusted-fleet-memory",0,"total permitted Java heap MiB")
@@ -145,7 +145,8 @@ func run() error {
   if len(out.Credential)!=64 { return errors.New("invalid credential response") }
   c.Credential=out.Credential
   if err := save(*path,c); err != nil { return fmt.Errorf("enrollment consumed; rotate token before retry: %w",err) }
-  fmt.Println("Enrollment saved.")
+  fmt.Println("Enrollment saved. Start OMCP Connect with the chosen runtime flags.")
+  return nil
  } else {
   b, err := readPrivateFile(*path,65536)
   if err != nil { return err }
@@ -198,6 +199,7 @@ func run() error {
    image:=*imageID;if image==""{image=*fleetImage}
    if err=multi.enableContainers(backend,image,*fleetCPUs,*fleetBudget);err!=nil{return err}
   }
+  if *syncManifest && *provision{multi.liveManifest=&manifestPolicy{credential:c,budget:*fleetBudget,first:*syncPortStart,last:*syncPortEnd}}
   if err=bindFleetRuntime(multi.root,backend,*selectedRuntime!="" || *fleetImage!="");err!=nil{return err}
   if *fleetTunnels!=""{if err=multi.loadTunnelProfiles(*fleetTunnels);err!=nil{return err}}
   if *providerTunnels!=""{if err=multi.loadProviderProfiles(*providerTunnels);err!=nil{return err}}

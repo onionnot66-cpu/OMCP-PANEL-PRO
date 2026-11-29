@@ -56,7 +56,12 @@ func dispatcher(native *supervisor, multi *fleet) jobExecutor {
 			defer native.mu.Unlock()
 			return native.executeJob(ctx, j)
 		case multi != nil && strings.HasPrefix(j.Action, "instance."):
-            if s := multi.servers[j.Payload.InstanceID]; s != nil {
+            s,_:=multi.lookup(j.Payload.InstanceID)
+            if s==nil && multi.liveManifest!=nil {
+                if err:=multi.authorizeNew(ctx,j);err!=nil{return false,err.Error()}
+                s,_=multi.lookup(j.Payload.InstanceID)
+            }
+            if s != nil {
                 s.mu.Lock()
                 defer s.mu.Unlock()
             }

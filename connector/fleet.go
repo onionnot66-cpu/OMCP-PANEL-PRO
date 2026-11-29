@@ -9,6 +9,7 @@ import (
  "path/filepath"
  "regexp"
  "syscall"
+ "sync"
  "strings"
  "strconv"
 )
@@ -41,6 +42,10 @@ type fleet struct{
  transferConfig config
  provision bool
  lock *os.File
+ registryMu sync.RWMutex
+ liveManifest *manifestPolicy
+ containerImage string
+ containerCPUs int
  servers map[string]*supervisor
  ports map[string]int
 }
@@ -88,8 +93,8 @@ func openFleetEntries(root string,entries []fleetEntry,budget int,provision,cons
 func(f *fleet) execute(ctx context.Context,j job)(bool,string){
  if j.Payload.Runtime!="" && j.Payload.Runtime!=f.backend{return false,"reserved runtime differs from local fleet backend"}
  if j.Payload.OwnerControl && !f.ownerActionAllowed(j.Action){return false,"trusted owner controls disabled or unsupported"}
- s,ok:=f.servers[j.Payload.InstanceID];if !ok{return false,"instance is not locally authorized"}
- if j.Payload.Memory!=s.memory||j.Payload.Port!=f.ports[j.Payload.InstanceID]{return false,"reservation does not match local memory/port manifest"}
+ s,port:=f.lookup(j.Payload.InstanceID);if s==nil{return false,"instance is not locally authorized"}
+ if j.Payload.Memory!=s.memory||j.Payload.Port!=port{return false,"reservation does not match local memory/port manifest"}
  retired,err:=f.retired(j.Payload.InstanceID)
  if err!=nil{return false,"retirement marker could not be verified"}
  if retired && j.Action!="instance.retire"{return false,"instance permanently retired"}
@@ -154,6 +159,8 @@ func(f *fleet) enableContainers(engine,image string,cpus,budget int)error{
  for _,s:=range f.servers{total+=int64(s.memory)+512}
  if total>int64(budget){return errors.New("fleet container budget must include 512 MiB overhead per server")}
  f.backend=engine
+ f.containerImage=image
+ f.containerCPUs=cpus
  for id,s:=range f.servers{
   if strings.ContainsAny(s.dir,":,\n\r"){return errors.New("unsupported bind mount path")}
   s.backend=&containerRuntime{engineCLI:runner,image:image,containerName:"omcp-"+id,port:f.ports[id],memory:s.memory+512,cpus:cpus}

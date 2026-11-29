@@ -17,9 +17,12 @@
 @section('content')
 <div class="callout callout-warning">
     <h4>Experimental trusted instance management</h4>
-    <p>Reserve an instance, then authorize its UUID, port and memory in the local connector fleet manifest or restart a connector explicitly configured with startup manifest sync before installing or starting it. Use a dedicated OMCP node; do not mix this registry with Wings or the single-server test runtime. Resource budgets are accounting values, not operating-system limits. Container retirement requires a stopped instance and an updated connector. It keeps all files, blocks further execution, and permits RAM/port release only after verified confirmation. Native retirement requires local reconciliation.</p>
+    <p>An updated connector with manifest sync and provisioning can authorize new reservations when an install job arrives. Static manifests still require local authorization and restart. Use a dedicated OMCP node; do not mix this registry with Wings or the single-server test runtime. Resource budgets are accounting values, not operating-system limits. Container retirement requires a stopped instance and an updated connector. It keeps all files, blocks further execution, and permits RAM/port release only after verified confirmation. Native retirement requires local reconciliation.</p>
 </div>
 <div class="checkbox"><label><input type="checkbox" id="fleetEula"> I have read and accept the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> for installations.</label></div>
+@if (session('omcp_install_job'))
+<div class="alert alert-info">Minecraft installation queued. Job: {{ session('omcp_install_job') }}. The server is not started automatically.</div>
+@endif
 <pre id="fleetOutput" role="status" style="white-space:pre-wrap;max-height:350px;overflow:auto">No runtime job selected.</pre>
 <div class="row">
     <div class="col-md-6">
@@ -45,7 +48,11 @@
                     <div class="form-group"><label for="memory_mib">RAM budget (MiB)</label><input id="memory_mib" name="memory_mib" type="number" min="128" max="1048576" class="form-control" required value="{{ old('memory_mib', 1024) }}"></div>
                     <div class="form-group"><label for="disk_mib">Disk budget (MiB)</label><input id="disk_mib" name="disk_mib" type="number" min="512" max="1073741824" class="form-control" required value="{{ old('disk_mib', 4096) }}"></div>
                 </div>
-                <div class="box-footer"><button type="submit" class="btn btn-primary">Reserve instance</button></div>
+                <div class="box-footer">
+                    <div class="checkbox"><label><input name="install_now" value="1" type="checkbox" @checked(old('install_now'))> Install Minecraft immediately after reservation (requires live manifest connector)</label></div>
+                    <div class="checkbox"><label><input name="accept_eula" value="1" type="checkbox" @checked(old('accept_eula'))> I accept the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> for this server.</label></div>
+                    <button type="submit" class="btn btn-primary">Create server</button>
+                </div>
             </form>
         </div>
     </div>
