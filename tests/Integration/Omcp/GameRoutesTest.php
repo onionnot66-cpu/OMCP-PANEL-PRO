@@ -45,26 +45,38 @@ class GameRoutesTest extends OmcpIntegrationTestCase
         $this->assertSame('CNAME', $plan['type']);
         $this->assertFalse($plan['proxied']);
         $this->assertSame('mc-' . str_replace('-', '', $id) . '.example.com', $plan['name']);
-        $records = [$plan + ['id' => str_repeat('b', 32)]];
-        $records[0]['comment'] = 'unrelated';
+        $srv = GameRoutes::srvPlan($plan, 25570);
+        $this->assertSame('_minecraft._tcp.' . $plan['name'], $srv['name']);
+        $this->assertSame(['priority' => 0, 'weight' => 0, 'port' => 25570, 'target' => 'endpoint.example.com'], $srv['data']);
+        $records = [$plan['name'] => array_replace($plan, ['id' => str_repeat('b', 32), 'comment' => 'unrelated'])];
         $writes = 0;
         Http::preventStrayRequests();
-        Http::fake(['https://api.cloudflare.com/client/v4/zones/*' => function ($request) use (&$records, &$writes, $zone, $plan) {
+        Http::fake(['https://api.cloudflare.com/client/v4/zones/*' => function ($request) use (&$records, &$writes, $zone, $plan, $srv) {
             $this->assertTrue($request->hasHeader('Authorization', 'Bearer fixture-token'));
             $this->assertStringContainsString('/zones/' . $zone . '/dns_records', $request->url());
             if ($request->method() === 'GET') {
-                return Http::response(['success' => true, 'result' => $records, 'result_info' => ['total_count' => count($records)]]);
+                parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $query);
+                // PHP normalizes dots in query parameter names.
+                $name = $query['name_exact'] ?? '';
+                $found = isset($records[$name]) ? [$records[$name]] : [];
+                return Http::response(['success' => true, 'result' => $found, 'result_info' => ['total_count' => count($found)]]);
             }
             ++$writes;
             if ($request->method() === 'POST') {
-                $this->assertSame($plan, $request->data());
-                $records = [$plan + ['id' => str_repeat('b', 32)]];
-                return Http::response(['success' => true, 'result' => $records[0]]);
+                $body = $request->data();
+                $expected = $body['type'] === 'SRV' ? $srv : $plan;
+                $this->assertSame($expected, $body);
+                $records[$body['name']] = $body + ['id' => str_repeat($body['type'] === 'SRV' ? 'c' : 'b', 32)];
+                return Http::response(['success' => true, 'result' => $records[$body['name']]]);
             }
             $this->assertSame('DELETE', $request->method());
-            $this->assertStringEndsWith('/' . str_repeat('b', 32), $request->url());
-            $records = [];
-            return Http::response(['success' => true, 'result' => ['id' => str_repeat('b', 32)]]);
+            $recordId = basename($request->url());
+            foreach ($records as $name => $record) {
+                if ($record['id'] === $recordId) {
+                    unset($records[$name]);
+                }
+            }
+            return Http::response(['success' => true, 'result' => ['id' => $recordId]]);
         }]);
 
         $this->denied(409, fn () => $service->publish($node->id, $id));
@@ -72,14 +84,17 @@ class GameRoutesTest extends OmcpIntegrationTestCase
         $this->assertDatabaseHas('omcp_game_routes', ['instance_id' => $id, 'dns_state' => 'pending']);
         $this->denied(409, fn () => $service->register($node->id, $id, 'direct', '8.8.8.8', 25565));
         $this->denied(409, fn () => $service->clear($node->id, $id));
-        $records = []; // Operator resolves an unrelated record before retry.
+        $records = [$srv['name'] => array_replace($srv, ['id' => str_repeat('c', 32), 'comment' => 'unrelated'])];
+        $this->denied(409, fn () => $service->publish($node->id, $id));
+        $this->assertSame(0, $writes);
+        $records = []; // Operator resolves unrelated records before retry.
         $service->publish($node->id, $id);
         $service->publish($node->id, $id);
-        $this->assertSame(1, $writes);
-        $this->assertDatabaseHas('omcp_game_routes', ['instance_id' => $id, 'dns_state' => 'published', 'hostname' => $plan['name']]);
-        $service->unpublish($node->id, $id);
         $this->assertSame(2, $writes);
-        $this->assertDatabaseHas('omcp_game_routes', ['instance_id' => $id, 'dns_state' => 'none']);
+        $this->assertDatabaseHas('omcp_game_routes', ['instance_id' => $id, 'dns_state' => 'published', 'hostname' => $plan['name'], 'srv_published' => true]);
+        $service->unpublish($node->id, $id);
+        $this->assertSame(4, $writes);
+        $this->assertDatabaseHas('omcp_game_routes', ['instance_id' => $id, 'dns_state' => 'none', 'srv_published' => false]);
         $service->clear($node->id, $id);
         $registry->release($node->id, $id);
         $this->assertDatabaseMissing('omcp_instances', ['id' => $id]);

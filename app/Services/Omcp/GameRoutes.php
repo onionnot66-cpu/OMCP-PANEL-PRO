@@ -83,6 +83,16 @@ class GameRoutes
         return ['type' => $type, 'name' => $name, 'content' => $host, 'ttl' => 300, 'proxied' => false, 'comment' => 'OMCP instance ' . $id];
     }
 
+    public static function srvPlan(array $address, int $port): array
+    {
+        abort_unless($port >= 1 && $port <= 65535, 422);
+        $target = $address['type'] === 'CNAME' ? $address['content'] : $address['name'];
+        $name = '_minecraft._tcp.' . $address['name'];
+        abort_unless(strlen($name) <= 253, 422, 'SRV record name exceeds DNS limit.');
+        return ['type' => 'SRV', 'name' => $name, 'ttl' => 300, 'comment' => $address['comment'],
+            'data' => ['priority' => 0, 'weight' => 0, 'port' => $port, 'target' => self::hostname($target)]];
+    }
+
     private function request(string $method, string $zone, string $token, string $suffix = '', array $body = []): array
     {
         try {
@@ -107,6 +117,15 @@ class GameRoutes
             return null;
         }
         $r = $records[0];
+        if ($plan['type'] === 'SRV') {
+            $data = $r['data'] ?? [];
+            abort_unless(($r['type'] ?? null) === 'SRV' && strtolower(rtrim((string) ($r['name'] ?? ''), '.')) === $plan['name']
+                && ($r['comment'] ?? null) === $plan['comment'] && preg_match('/^[a-f0-9]{32}$/D', (string) ($r['id'] ?? ''))
+                && is_array($data) && (int) ($data['priority'] ?? -1) === $plan['data']['priority']
+                && (int) ($data['weight'] ?? -1) === $plan['data']['weight'] && (int) ($data['port'] ?? -1) === $plan['data']['port']
+                && strtolower(rtrim((string) ($data['target'] ?? ''), '.')) === $plan['data']['target'], 409, 'Existing SRV record conflicts with this route. No changes made.');
+            return $r;
+        }
         $content = (string) ($r['content'] ?? '');
         if ($plan['type'] === 'AAAA' && filter_var($content, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
             $content = inet_ntop(inet_pton($content));
@@ -128,9 +147,10 @@ class GameRoutes
             abort_unless($r, 404);
             if ($r->dns_state === 'none') {
                 $plan = self::plan($id, $r->endpoint_host, (string) config('omcp.dns.domain'));
-                DB::table('omcp_game_routes')->where('instance_id', $id)->update(['dns_state' => 'pending', 'dns_zone' => $zone, 'hostname' => $plan['name'], 'updated_at' => now()]);
+                DB::table('omcp_game_routes')->where('instance_id', $id)->update(['dns_state' => 'pending', 'srv_published' => false, 'dns_zone' => $zone, 'hostname' => $plan['name'], 'updated_at' => now()]);
             } else {
                 abort_unless($r->dns_zone === $zone, 409, 'Restore the original zone configuration to reconcile DNS.');
+                DB::table('omcp_game_routes')->where('instance_id', $id)->update(['dns_state' => 'pending', 'srv_published' => false, 'updated_at' => now()]);
             }
         });
         DB::transaction(function () use ($node, $id, $zone, $token) {
@@ -139,11 +159,19 @@ class GameRoutes
             abort_unless($r && $r->dns_zone === $zone && $r->hostname && $r->dns_state !== 'none', 409);
             $plan = self::plan($id, $r->endpoint_host, substr($r->hostname, 36));
             abort_unless($plan['name'] === $r->hostname, 409);
-            if (!$this->find($zone, $token, $plan)) {
+            $srv = self::srvPlan($plan, (int) $r->endpoint_port);
+            // Preflight both names before creating anything. Partial provider
+            // failures remain pending and retry only exact owned records.
+            $addressRecord = $this->find($zone, $token, $plan);
+            $srvRecord = $this->find($zone, $token, $srv);
+            if (!$addressRecord) {
                 $this->request('POST', $zone, $token, '', $plan);
             }
-            abort_unless($this->find($zone, $token, $plan), 502, 'DNS publication not confirmed; retry.');
-            DB::table('omcp_game_routes')->where('instance_id', $id)->update(['dns_state' => 'published', 'updated_at' => now()]);
+            if (!$srvRecord) {
+                $this->request('POST', $zone, $token, '', $srv);
+            }
+            abort_unless($this->find($zone, $token, $plan) && $this->find($zone, $token, $srv), 502, 'DNS publication not confirmed; retry.');
+            DB::table('omcp_game_routes')->where('instance_id', $id)->update(['dns_state' => 'published', 'srv_published' => true, 'updated_at' => now()]);
         });
     }
 
@@ -160,11 +188,16 @@ class GameRoutes
             abort_unless($r->dns_zone === $zone && $r->hostname, 409, 'Restore the original zone configuration to reconcile DNS.');
             $plan = self::plan($id, $r->endpoint_host, substr($r->hostname, 36));
             abort_unless($plan['name'] === $r->hostname, 409);
-            if ($record = $this->find($zone, $token, $plan)) {
-                $this->request('DELETE', $zone, $token, '/' . $record['id']);
+            $srv = self::srvPlan($plan, (int) $r->endpoint_port);
+            $addressRecord = $this->find($zone, $token, $plan);
+            $srvRecord = $this->find($zone, $token, $srv);
+            foreach ([$srvRecord, $addressRecord] as $record) {
+                if ($record) {
+                    $this->request('DELETE', $zone, $token, '/' . $record['id']);
+                }
             }
-            abort_if($this->find($zone, $token, $plan), 502, 'DNS removal not confirmed; retry.');
-            DB::table('omcp_game_routes')->where('instance_id', $id)->update(['dns_state' => 'none', 'dns_zone' => null, 'hostname' => null, 'updated_at' => now()]);
+            abort_if($this->find($zone, $token, $plan) || $this->find($zone, $token, $srv), 502, 'DNS removal not confirmed; retry.');
+            DB::table('omcp_game_routes')->where('instance_id', $id)->update(['dns_state' => 'none', 'srv_published' => false, 'dns_zone' => null, 'hostname' => null, 'updated_at' => now()]);
         });
     }
 }

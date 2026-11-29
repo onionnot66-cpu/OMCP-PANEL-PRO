@@ -17,7 +17,7 @@ class OmcpInstanceController extends Controller
             $route = $routes->get($row->id);
             if ($route) {
                 $host = $route->dns_state === 'published' ? $route->hostname : $route->endpoint_host;
-                $row->game_address = (str_contains($host, ':') ? '[' . $host . ']' : $host) . ':' . $route->endpoint_port;
+                $row->game_address = $route->dns_state === 'published' && $route->srv_published ? $host : (str_contains($host, ':') ? '[' . $host . ']' : $host) . ':' . $route->endpoint_port;
             } else {
                 $row->game_address = null;
             }

@@ -8,7 +8,7 @@
 @section('content')
     <div class="omcp-tool-shell">
         <div class="omcp-tool-hero"><span class="omcp-tool-eyebrow">OMCP / Networking</span><h2>Public game endpoint</h2><p>Register an existing direct TCP endpoint or an externally configured tunnel. No tunnel is created here.</p></div>
-        <div class="callout callout-warning"><p>Use an endpoint you control and have tested. Cloudflare records are DNS-only, not a Minecraft TCP proxy. Use the displayed port when connecting. DNS publication does not prove game reachability. Disable external forwarding before clearing an endpoint.</p></div>
+        <div class="callout callout-warning"><p>Use an endpoint you control and have tested. Cloudflare records are DNS-only, not a Minecraft TCP proxy. Use the displayed hostname for Minecraft Java SRV connections, or the explicit host and port as a fallback. DNS publication does not prove game reachability. Disable external forwarding before clearing an endpoint.</p></div>
         <div class="box">
             <div class="box-body">
                 <form method="POST" action="{{ route('admin.nodes.omcp.instances.network.action', [$node->id, $instance->id]) }}">
@@ -32,7 +32,8 @@
         @if ($gameRoute)
             <div class="box"><div class="box-body">
                 <h3>DNS subdomain</h3><p>State: {{ $gameRoute->dns_state }}</p>
-                @if ($gameRoute->hostname)<p>{{ $gameRoute->hostname }}:{{ $gameRoute->endpoint_port }}</p>@endif
+                @if ($gameRoute->hostname)<p>Explicit address: {{ $gameRoute->hostname }}:{{ $gameRoute->endpoint_port }}</p>@endif
+                @if ($gameRoute->dns_state === 'published' && $gameRoute->srv_published)<p>Java SRV address: {{ $gameRoute->hostname }}</p>@endif
                 @foreach (['publish' => 'Publish / reconcile DNS', 'unpublish' => 'Remove managed DNS', 'clear' => 'Clear endpoint'] as $action => $label)
                     <form method="POST" style="margin-top:12px" action="{{ route('admin.nodes.omcp.instances.network.action', [$node->id, $instance->id]) }}">
                         @csrf
