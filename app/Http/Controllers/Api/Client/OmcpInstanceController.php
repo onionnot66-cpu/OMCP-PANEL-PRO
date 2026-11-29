@@ -32,11 +32,14 @@ class OmcpInstanceController extends Controller
         $owner = (int) $request->user()->id;
         $row = \Illuminate\Support\Facades\DB::table('omcp_instances')->where('id', $instance)->where('owner_id', $owner)->whereNull('retired_at')->first();
         abort_unless($row, 404);
-        $data = $request->validate(['action' => 'required|in:start,stop,restart,status,metrics,console,command', 'command' => 'required_if:action,command|nullable|string|max:256']);
+        $data = $request->validate(['action' => 'required|in:start,stop,restart,status,metrics,console,command', 'command' => 'required_if:action,command|nullable|string|max:256', 'generation' => 'sometimes|uuid']);
         $extra = [];
         if ($data['action'] === 'command') {
             abort_unless(\Pterodactyl\Services\Omcp\ConsoleCommand::allowed($data['command']), 422, 'Unsupported command.');
             $extra['command'] = $data['command'];
+            if (isset($data['generation'])) {
+                $extra['expected_grant'] = $data['generation'];
+            }
         }
         $id = $registry->dispatch($row->node_id, $instance, $data['action'], false, $jobs, $extra, $owner);
         return response()->json(['id' => $id], 202)->header('Cache-Control', 'no-store');

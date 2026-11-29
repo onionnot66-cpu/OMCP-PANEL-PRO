@@ -97,7 +97,46 @@ class ConnectionController extends Controller
             return true;
         });
         abort_unless($authenticated, 401, 'Invalid connector credential.');
-        return response()->json(['ok' => true, 'heartbeat_interval' => 5] + (!empty($data['capabilities']['fleet_live_console']) ? ['live_grants' => (object) $grants] : []))->header('Cache-Control', 'no-store');
+        return response()->json(['ok' => true, 'heartbeat_interval' => 5, 'stream_enabled' => strlen((string) config('omcp.console_push_secret')) >= 32] + (!empty($data['capabilities']['fleet_live_console']) ? ['live_grants' => (object) $grants] : []))->header('Cache-Control', 'no-store');
+    }
+
+    public function frames(Request $request): JsonResponse
+    {
+        $secret = (string) config('omcp.console_push_secret');
+        $port = (int) config('omcp.console_relay_port');
+        abort_unless(strlen($secret) >= 32 && $port >= 1024 && $port <= 65535, 503);
+        $token = $this->token($request);
+        $data = $request->validate([
+            'node_id' => 'required|integer|min:1', 'frames' => 'required|array|min:1|max:32',
+            'frames.*' => 'required|array:instance,grant,stream,start,end,gap,data',
+            'frames.*.instance' => 'required|uuid|distinct', 'frames.*.grant' => 'required|uuid',
+            'frames.*.stream' => ['required','regex:/\\A[a-f0-9]{32}\\z/'],
+            'frames.*.start' => 'required|integer|min:0|max:9007199254740991',
+            'frames.*.end' => 'required|integer|min:1|max:9007199254740991',
+            'frames.*.gap' => 'required|boolean', 'frames.*.data' => 'required|string|max:4668',
+        ]);
+        $node = (int) $data['node_id'];
+        $record = DB::table('omcp_connections')->where('node_id', $node)->first();
+        abort_unless($record && hash_equals($record->credential_hash ?? '', hash('sha256', $token)), 401);
+        abort_unless($record->last_seen_at && \Illuminate\Support\Carbon::parse($record->last_seen_at)->gt(now()->subSeconds(20)), 409);
+        $caps = json_decode($record->capabilities ?? '{}', true);
+        $grants = app(\Pterodactyl\Services\Omcp\LiveConsole::class)->grants($node, ['capabilities' => $caps, 'runtime' => $caps['runtime'] ?? null]);
+        $frames = [];
+        foreach ($data['frames'] as $frame) {
+            if (($grants[$frame['instance']] ?? null) !== $frame['grant']) {
+                continue;
+            }
+            $raw = base64_decode($frame['data'], true);
+            abort_unless(is_string($raw) && strlen($raw) <= 3500 && strlen($raw) === $frame['end'] - $frame['start'], 422);
+            $frames[] = $frame;
+        }
+        if ($frames) {
+            $response = \Illuminate\Support\Facades\Http::withToken($secret)->timeout(2)
+                ->withOptions(['allow_redirects' => false, 'proxy' => ''])
+                ->post('http://127.0.0.1:' . $port . '/_omcp/frames', ['frames' => $frames, 'epoch' => hash('sha256', $record->credential_hash)]);
+            abort_unless($response->status() === 204, 503, 'Console relay unavailable.');
+        }
+        return response()->json(['ok' => true])->header('Cache-Control', 'no-store');
     }
 
     private function token(Request $request): string

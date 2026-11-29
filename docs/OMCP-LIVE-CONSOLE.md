@@ -19,3 +19,10 @@ location /omcp-console-ws/ {
 ```
 
 The relay refuses cross-origin upgrades and accepts no input. It polls the authenticated client API every five seconds, closes on grant generation changes or authorization failure, bounds response size, and caps concurrent sockets. It never logs cookies or console content. This is an opt-in trusted single-host relay, not public untrusted hosting or a horizontally scaled production console. Active WebSocket revocation is bounded by the recheck interval and upstream timeout. The node may miss logs between snapshots. Configure session and proxy behavior in deployment and test with a real panel before public exposure.
+
+
+## Incremental console transport
+
+Set the same private random `OMCP_CONSOLE_PUSH_SECRET` (at least 32 characters) on the panel and the loopback relay. Configure the same `OMCP_CONSOLE_PORT` for both and refresh Laravel's configuration cache. Keep the connector live-console and trusted-owner flags enabled. The connector batches new bytes every second over outbound authenticated HTTPS. Each frame carries its grant, process-stream identifier and byte offsets. Rotation changes the credential epoch. The relay checks the owner's current access before forwarding each coalesced frame and closes stale sessions on its periodic recheck. Idle revocation latency is bounded by the polling interval and request timeout. Slow subscribers can lose output and receive a gap indication. The browser keeps up to 64 KiB of in-memory text.
+
+The existing Nginx WebSocket location remains sufficient. Keep `/_omcp/frames` private to the loopback listener. Do not proxy it publicly. The browser negotiates `omcp.console.v2`, supports filtering and reconnect, and submits restricted commands over the socket with its existing CSRF token. Laravel validates the session, live grant generation and permission and queues the command under the node lease. Sending a command acknowledges queue submission. Browser sessions remain compatible with the snapshot relay for output. Deploy the panel before opting the connector into new capabilities.

@@ -57,7 +57,7 @@ class LiveConsole
             ->where('i.id', $id)->where('i.owner_id', $owner)->where('i.control_owner_id', $owner)
             ->whereNotNull('i.control_grant_id')->whereNotNull('c.credential_hash')
             ->whereNull('i.retired_at')->whereNull('i.retirement_job_id')
-            ->select(['i.control_grant_id', 'i.runtime', 'c.capabilities', 'c.last_seen_at', 's.output', 's.captured_at'])->first();
+            ->select(['i.control_grant_id', 'i.runtime', 'c.capabilities', 'c.last_seen_at', 'c.credential_hash', 's.output', 's.captured_at'])->first();
         abort_unless($row, 404);
         $caps = json_decode($row->capabilities ?? '{}', true);
         abort_unless(!empty($caps['fleet_live_console']) && !empty($caps['fleet_owner_controls'])
@@ -66,6 +66,7 @@ class LiveConsole
             && $row->last_seen_at && Carbon::parse($row->last_seen_at)->gt(now()->subSeconds(20));
         return [
             'generation' => $row->control_grant_id,
+            'epoch' => hash('sha256', $row->credential_hash),
             'state' => $fresh ? 'live' : 'waiting',
             'output' => $fresh ? $row->output : '',
             'captured_at' => $fresh ? Carbon::parse($row->captured_at)->toIso8601String() : null,

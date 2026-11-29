@@ -13,8 +13,12 @@ import (
 func serveConnector(ctx context.Context, c config, native *supervisor, multi *fleet, interval time.Duration, execute jobExecutor) error {
 	ticks := time.NewTicker(interval)
 	defer ticks.Stop()
-	type liveGrant struct{ generation string; cursor uint64 }
 	grants:=map[string]liveGrant{}
+	streamCtx,stopStream:=context.WithCancel(ctx)
+	streamUpdates:=make(chan map[string]liveGrant,1)
+	streamDone:=make(chan struct{})
+	go func(){defer close(streamDone);pushConsoleFrames(streamCtx,c,multi,streamUpdates)}()
+	defer func(){stopStream();<-streamDone}()
 	var active chan error
 	defer func() {
 		if active != nil {
@@ -69,6 +73,7 @@ func serveConnector(ctx context.Context, c config, native *supervisor, multi *fl
 		}
 		var ack struct{
             OK bool
+            Stream bool `json:"stream_enabled"`
             LiveGrants map[string]string `json:"live_grants"`
         }
 		err := callContext(ctx, c, "heartbeat", c.Credential, payload, &ack)
@@ -83,6 +88,10 @@ func serveConnector(ctx context.Context, c config, native *supervisor, multi *fl
             }
             grants=next
         }
+        streamGrants:=grants
+        if err!=nil || !ack.OK || !ack.Stream {streamGrants=nil}
+        select{case <-streamUpdates:default:}
+        streamUpdates<-streamGrants
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "Heartbeat:", err)
 		}

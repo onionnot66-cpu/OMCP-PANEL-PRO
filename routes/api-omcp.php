@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Pterodactyl\Http\Controllers\Api\Omcp\ConnectionController;
 
 Route::post('/enroll', [ConnectionController::class, 'enroll'])->middleware('throttle:10,1');
+Route::post('/console/frames', [ConnectionController::class, 'frames'])->middleware('throttle:100,1');
 Route::post('/heartbeat', [ConnectionController::class, 'heartbeat'])->middleware('throttle:120,1');
 
 Route::post('/jobs/claim', [\Pterodactyl\Http\Controllers\Api\Omcp\JobController::class, 'claim'])->middleware('throttle:120,1');

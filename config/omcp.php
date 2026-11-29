@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'console_push_secret' => env('OMCP_CONSOLE_PUSH_SECRET', ''),
+    'console_relay_port' => (int) env('OMCP_CONSOLE_PORT', 8766),
     // Use a zone-scoped DNS Read/Edit API token, never a global API key.
     'dns' => [
         'zone' => env('OMCP_DNS_ZONE_ID', ''),

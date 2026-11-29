@@ -65,6 +65,7 @@ class InstanceRegistry
             $instance = DB::table('omcp_instances')->where('node_id', $nodeId)->where('id', $id)->lockForUpdate()->first();
             abort_unless($instance && ($ownerId === null || (int) $instance->owner_id === $ownerId), 404);
             if ($ownerId !== null) {
+                abort_if(isset($extra['expected_grant']) && $instance->control_grant_id !== $extra['expected_grant'], 403, 'Console grant changed.');
                 abort_unless((int) $instance->control_owner_id === $ownerId && $instance->control_grant_id && !$instance->retirement_job_id && in_array($instance->runtime, ['docker', 'podman'], true), 403, 'Trusted owner controls are not enabled.');
             }
             abort_if($instance->retired_at, 409, 'Instance is retired.');

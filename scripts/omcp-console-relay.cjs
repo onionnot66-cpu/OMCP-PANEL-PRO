@@ -42,7 +42,37 @@ async function boundedJson(response) {
 
 function createRelay({ origin, upstream, interval = 5000 }) {
     const publicUrl = validateOrigins(origin, upstream);
-    const server = http.createServer((req, res) => {
+    const listeners = new Map();
+    const secret = process.env.OMCP_CONSOLE_PUSH_SECRET || '';
+    const digest = value => crypto.createHash('sha256').update(value).digest();
+    const server = http.createServer(async (req, res) => {
+        if (req.method === 'POST' && req.url === '/_omcp/frames') {
+            if (req.socket.remoteAddress !== '127.0.0.1' || secret.length < 32 ||
+                !crypto.timingSafeEqual(digest(req.headers.authorization || ''), digest('Bearer ' + secret))) {
+                res.writeHead(403).end(); return;
+            }
+            try {
+                let size = 0;
+                const parts = [];
+                for await (const part of req) {
+                    size += part.length;
+                    if (size > 180224) { res.writeHead(413).end(); return; }
+                    parts.push(part);
+                }
+                const { frames, epoch } = JSON.parse(Buffer.concat(parts).toString());
+                if (!Array.isArray(frames) || frames.length > 32 || !/^[a-f0-9]{64}$/.test(epoch)) throw Error();
+                for (const frame of frames) {
+                    if (!uuid.test(frame.instance) || !uuid.test(frame.grant) || typeof frame.data !== 'string' ||
+                        frame.data.length > 4668 || !Number.isSafeInteger(frame.start) || !Number.isSafeInteger(frame.end) ||
+                        frame.end <= frame.start || frame.end - frame.start > 3500 || !/^[a-f0-9]{32}$/.test(frame.stream)) throw Error();
+                }
+                for (const frame of frames) {
+                    for (const receive of listeners.get(frame.instance) || []) receive(frame, epoch);
+                }
+                res.writeHead(204).end();
+            } catch { if (!res.headersSent) res.writeHead(400); res.end(); }
+            return;
+        }
         res.writeHead(404, { 'Cache-Control': 'no-store' });
         res.end();
     });
@@ -108,15 +138,77 @@ function createRelay({ origin, upstream, interval = 5000 }) {
                 let timer;
                 let stopped = false;
                 let last = '';
+                const id = match[1];
+                const streaming = client.protocol === 'omcp.console.v2';
+                let sending = false;
+                let pendingFrame;
+                let cursor = null;
+                let stream = null;
+                let streamingSince = 0;
+                let lastCommand = 0;
+                const write = value => {
+                    if (stopped || client.readyState !== WebSocket.OPEN) return;
+                    if (client.bufferedAmount > 32768) { client.terminate(); return; }
+                    client.send(JSON.stringify(value));
+                };
+                async function deliver(frame, epoch) {
+                    if (stopped || frame.grant !== generation || epoch !== first.epoch) return;
+                    pendingFrame = frame;
+                    if (sending) return;
+                    sending = true;
+                    try {
+                        while (pendingFrame && !stopped) {
+                            const item = pendingFrame;
+                            pendingFrame = undefined;
+                            const auth = await authorize(cookie, id);
+                            if (auth.generation !== generation || auth.epoch !== epoch) { client.close(1008, 'Access changed'); return; }
+                            if (stream === item.stream && cursor !== null && item.end <= cursor) continue;
+                            const gap = item.gap || (cursor !== null && (stream !== item.stream || cursor !== item.start));
+                            write({type:'output', data:item.data, gap});
+                            cursor = item.end; stream = item.stream; streamingSince = Date.now();
+                        }
+                    } catch { client.close(1008, 'Access unavailable'); }
+                    finally { sending = false; }
+                }
+                if (streaming) {
+                    if (!listeners.has(id)) listeners.set(id, new Set());
+                    listeners.get(id).add(deliver);
+                }
                 const close = () => {
+                    listeners.get(id)?.delete(deliver);
+                    if (listeners.get(id)?.size === 0) listeners.delete(id);
+                    pendingFrame = undefined;
                     stopped = true; clearTimeout(timer); release();
                 };
                 client.once('close', close);
                 client.on('error', () => { close(); client.terminate(); });
-                client.on('message', () => client.close(1008, 'Read-only console'));
+                client.on('message', async (raw, binary) => {
+                    if (!streaming || binary || raw.length > 1024) { client.close(1008, 'Unsupported input'); return; }
+                    if (Date.now() - lastCommand < 1500) { write({type:'notice',message:'Please wait before sending another command.'}); return; }
+                    lastCommand = Date.now();
+                    try {
+                        const { type, command, csrf } = JSON.parse(raw.toString());
+                        if (type !== 'command' || typeof command !== 'string' || command.length > 256 ||
+                            !command.trim() || typeof csrf !== 'string' || !/^[A-Za-z0-9]{40}$/.test(csrf)) {
+                            client.close(1008, 'Invalid command'); return;
+                        }
+                        const auth = await authorize(cookie, id);
+                        if (auth.generation !== generation || auth.epoch !== first.epoch) { client.close(1008, 'Access changed'); return; }
+                        const response = await fetch(upstream + '/api/client/omcp/instances/' + id + '/action', {
+                            method:'POST', redirect:'error', signal:AbortSignal.timeout(4000),
+                            headers:{Cookie:cookie,Origin:origin,Referer:origin+'/',Host:publicUrl.host,
+                                'X-Forwarded-Proto':'https','Content-Type':'application/json','X-CSRF-TOKEN':csrf,Accept:'application/json'},
+                            body:JSON.stringify({action:'command',command,generation}),
+                        });
+                        await response.body?.cancel();
+                        if ([401,403,404,419].includes(response.status)) { client.close(1008,'Access unavailable'); return; }
+                        write({type:'notice', message:response.status===202?'Command queued.':'Command rejected or another action is pending.'});
+                    } catch { write({type:'notice',message:'Could not submit command.'}); }
+                });
                 function send(data) {
                     if (stopped || client.readyState !== WebSocket.OPEN) return;
-                    if (data.generation !== generation) { client.close(1008, 'Access changed'); return; }
+                    if (data.generation !== generation || data.epoch !== first.epoch) { client.close(1008, 'Access changed'); return; }
+                    if (streaming && streamingSince) return;
                     const message = JSON.stringify({ state: data.state, output: data.output, captured_at: data.captured_at });
                     if (client.bufferedAmount > 32768) { client.terminate(); return; }
                     if (message !== last) { client.send(message); last = message; }
