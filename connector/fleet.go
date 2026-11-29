@@ -36,6 +36,7 @@ type fleet struct{
  allowSftpBridge bool
  tunnelProfiles map[string]tunnelConfig
  tunnelSSH string
+ providerProfiles map[string]providerProfile
  transferConfig config
  provision bool
  lock *os.File
@@ -93,6 +94,7 @@ func(f *fleet) execute(ctx context.Context,j job)(bool,string){
  if f.versionBlocked(j.Payload.InstanceID)&&j.Action!="instance.version_inspect"{return false,"unfinished version change; inspect or repair locally"}
  if j.Action=="instance.retire"{
   if _,ok:=f.tunnelProfiles[j.Payload.InstanceID];ok{return false,"remove local tunnel profile and restart connector before retirement"}
+  if _,ok:=f.providerProfiles[j.Payload.InstanceID];ok{return false,"remove local provider tunnel profile and restart connector before retirement"}
   return f.retire(ctx,j.Payload.InstanceID,s)
  }
  switch j.Action{

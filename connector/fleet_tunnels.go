@@ -69,6 +69,14 @@ func(f *fleet) runTunnels(ctx context.Context){
    },time.Second)
   }(s,profile)
  }
+ for id,profile:=range f.providerProfiles{
+  s:=f.servers[id]
+  wg.Add(1)
+  go func(s *supervisor,p providerProfile){
+   defer wg.Done()
+   f.monitorTunnel(ctx,s,tunnelConfig{},p.run,time.Second)
+  }(s,profile)
+ }
  wg.Wait()
 }
 func(f *fleet) monitorTunnel(ctx context.Context,s *supervisor,t tunnelConfig,runner tunnelRunner,interval time.Duration){
