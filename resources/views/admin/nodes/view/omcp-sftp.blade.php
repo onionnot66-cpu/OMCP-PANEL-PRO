@@ -26,7 +26,7 @@
             <form method="POST" action="{{ route('admin.nodes.omcp.instances.sftp.action', [$node->id, $instance->id]) }}">
                 @csrf
                 <input type="hidden" name="action" value="clear">
-                <p><label><input type="checkbox" name="confirmed" value="1" required> I have removed the external key, stopped active sessions, and disabled the external endpoint.</label></p>
+                <p><label><input type="checkbox" name="confirmed" value="1" required> I have removed the external key, stopped active sessions, disabled forwarding, and securely archived or removed the previous owner's staged data.</label></p>
                 <button class="btn btn-danger">Clear revoked access registration</button>
             </form>
         @endif

@@ -35,6 +35,8 @@ class SftpAccess
         DB::transaction(function () use ($node, $id) {
             Node::query()->lockForUpdate()->findOrFail($node);
             abort_unless(DB::table('omcp_instances')->where('node_id', $node)->where('id', $id)->lockForUpdate()->first(), 404);
+            abort_if(DB::table('omcp_jobs')->where('node_id', $node)->whereIn('action', ['instance.world_sftp_import', 'instance.world_sftp_export'])
+                ->whereIn('state', ['queued', 'running'])->where('expires_at', '>', now())->exists(), 409, 'Wait for active SFTP transfers to finish before clearing access.');
             DB::table('omcp_sftp_access')->where('instance_id', $id)->delete();
         });
     }
