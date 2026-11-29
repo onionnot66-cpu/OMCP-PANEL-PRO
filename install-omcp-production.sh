@@ -286,7 +286,9 @@ systemctl daemon-reload
 systemctl enable --now php8.3-fpm nginx
 systemctl reload php8.3-fpm nginx
 systemctl enable --now omcp-panel-queue.service omcp-panel-scheduler.timer omcp-console.service
-systemctl is-active --quiet php8.3-fpm nginx omcp-panel-queue.service omcp-console.service
+for service in php8.3-fpm nginx omcp-panel-queue.service omcp-panel-scheduler.timer omcp-console.service; do
+ systemctl is-active --quiet "$service" || fail "Service failed: $service"
+done
 printf '\nOMCP candidate installed at https://%s\n' "$domain"
 echo "Create the first administrator privately: cd $root && sudo -u $account php artisan p:user:make --admin=1"
 echo "Configure SMTP (currently disabled), backups, firewall and TLS renewal before real use."

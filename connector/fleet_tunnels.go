@@ -74,7 +74,7 @@ func(f *fleet) runTunnels(ctx context.Context){
 func(f *fleet) monitorTunnel(ctx context.Context,s *supervisor,t tunnelConfig,runner tunnelRunner,interval time.Duration){
  ticker:=time.NewTicker(interval);defer ticker.Stop()
  var cancel context.CancelFunc
- var done chan struct{}
+ var done <-chan struct{}
  stop:=func(){if cancel!=nil{cancel();<-done;cancel=nil;done=nil}}
  defer stop()
  for{
@@ -86,11 +86,14 @@ func(f *fleet) monitorTunnel(ctx context.Context,s *supervisor,t tunnelConfig,ru
   s.mu.Unlock()
   if !running{stop();continue}
   if cancel==nil{
-   var runCtx context.Context
-   runCtx,cancel=context.WithCancel(ctx)
-   done=make(chan struct{})
-   finished:=done
-   go func(){defer close(finished);_ = superviseTunnel(runCtx,runner,tunnelWait)}()
+   cancel,done=startMonitoredTunnel(ctx,runner)
   }
  }
+}
+
+func startMonitoredTunnel(ctx context.Context,runner tunnelRunner)(context.CancelFunc,<-chan struct{}){
+ runCtx,cancel:=context.WithCancel(ctx)
+ done:=make(chan struct{})
+ go func(){defer close(done);defer cancel();_ = superviseTunnel(runCtx,runner,tunnelWait)}()
+ return cancel,done
 }
