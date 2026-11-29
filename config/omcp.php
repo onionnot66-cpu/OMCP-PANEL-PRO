@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'auto_port_start' => (int) env('OMCP_AUTO_PORT_START', 25565),
+    'auto_port_end' => (int) env('OMCP_AUTO_PORT_END', 25664),
     'marketplace_keys' => env('OMCP_MARKETPLACE_KEYS', '{}'),
     'console_push_secret' => env('OMCP_CONSOLE_PUSH_SECRET', ''),
     'console_relay_port' => (int) env('OMCP_CONSOLE_PORT', 8766),

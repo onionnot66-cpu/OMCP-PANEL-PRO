@@ -18,10 +18,12 @@ class InstanceRegistry
             'runtime' => 'sometimes|in:native,podman,docker',
             'software' => 'required|in:vanilla,paper,purpur',
             'version' => ['required', 'string', 'max:32', 'regex:/\A[0-9]+(\.[0-9]+){1,3}\z/'],
-            'port' => 'required|integer|min:1024|max:65535',
+            'port' => 'required|integer|min:0|max:65535',
             'memory_mib' => 'required|integer|min:128|max:1048576',
             'disk_mib' => 'required|integer|min:512|max:1073741824',
         ])->validate();
+
+        abort_if((int) $data['port'] !== 0 && (int) $data['port'] < 1024, 422, 'Use port 0 for automatic allocation or a port above 1023.');
 
         return DB::transaction(function () use ($nodeId, $data) {
             $node = Node::query()->lockForUpdate()->findOrFail($nodeId);
@@ -31,6 +33,21 @@ class InstanceRegistry
 
             // Do not mix experimental reservations with the legacy allocator.
             abort_if(DB::table('servers')->where('node_id', $nodeId)->exists(), 409, 'Use a dedicated OMCP node without legacy servers.');
+            if ((int) $data['port'] === 0) {
+                $first = (int) config('omcp.auto_port_start', 25565);
+                $last = (int) config('omcp.auto_port_end', 25664);
+                abort_unless($first >= 1024 && $last <= 65535 && $last >= $first && $last - $first <= 10000, 409, 'Invalid automatic allocation range.');
+                $reserved = DB::table('omcp_instances')->where('node_id', $nodeId)->whereBetween('port', [$first, $last])->pluck('port');
+                $legacy = DB::table('allocations')->where('node_id', $nodeId)->whereBetween('port', [$first, $last])->pluck('port');
+                $used = array_fill_keys($reserved->merge($legacy)->all(), true);
+                for ($port = $first; $port <= $last; ++$port) {
+                    if (!isset($used[$port])) {
+                        $data['port'] = $port;
+                        break;
+                    }
+                }
+                abort_if((int) $data['port'] === 0, 409, 'No available reservation port in the configured range.');
+            }
             abort_if(DB::table('allocations')->where('node_id', $nodeId)->where('port', $data['port'])->exists(), 409, 'Port is reserved by the legacy allocator.');
 
             $existing = DB::table('omcp_instances')->where('node_id', $nodeId);

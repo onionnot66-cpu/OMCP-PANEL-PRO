@@ -32,6 +32,25 @@ class ConnectionController extends Controller
         return response()->json(['credential' => $credential])->header('Cache-Control', 'no-store');
     }
 
+    public function manifest(Request $request): JsonResponse
+    {
+        $token = $this->token($request);
+        $data = $request->validate(['node_id' => 'required|integer|min:1', 'runtime' => 'required|in:native,podman,docker']);
+        $entries = DB::transaction(function () use ($data, $token) {
+            $node = \Pterodactyl\Models\Node::query()->whereKey($data['node_id'])->lockForUpdate()->first();
+            $record = DB::table('omcp_connections')->where('node_id', $data['node_id'])->lockForUpdate()->first();
+            abort_unless($node && $record && $record->credential_hash && hash_equals($record->credential_hash, hash('sha256', $token)), 401);
+            abort_if(DB::table('servers')->where('node_id', $node->id)->exists(), 409, 'Use a dedicated OMCP node.');
+            $rows = DB::table('omcp_instances')->where('node_id', $node->id)->whereNull('retired_at')->orderBy('id')->limit(33)->get();
+            abort_if($rows->count() > 32, 409, 'Fleet exceeds supported instance count.');
+            return $rows->map(function ($row) use ($data) {
+                abort_if($row->runtime !== null && $row->runtime !== $data['runtime'], 409, 'Reservation runtime mismatch.');
+                return ['id' => $row->id, 'memory_mib' => (int) $row->memory_mib, 'port' => (int) $row->port];
+            })->values()->all();
+        });
+        return response()->json(['entries' => $entries])->header('Cache-Control', 'no-store');
+    }
+
     public function heartbeat(Request $request): JsonResponse
     {
         $token = $this->token($request);

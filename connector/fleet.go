@@ -58,8 +58,12 @@ func openFleet(root,manifest string,budget int,provision,console bool)(*fleet,er
  b,err:=readPrivateFile(manifest,65536);if err!=nil{return nil,err}
  var entries []fleetEntry
  if err=json.Unmarshal(b,&entries);err!=nil{return nil,err}
- if err=validateFleet(entries,budget);err!=nil{return nil,err}
- root,err=filepath.EvalSymlinks(root);if err!=nil{return nil,err}
+ return openFleetEntries(root,entries,budget,provision,console,false)
+}
+func openFleetEntries(root string,entries []fleetEntry,budget int,provision,console,allowEmpty bool)(*fleet,error){
+ if os.Geteuid()==0{return nil,errors.New("trusted fleet must run non-root")}
+ if !allowEmpty||len(entries)>0{if err:=validateFleet(entries,budget);err!=nil{return nil,err}}else if budget<128{return nil,errors.New("invalid fleet memory budget")}
+ root,err:=filepath.EvalSymlinks(root);if err!=nil{return nil,err}
  root,err=filepath.Abs(root);if err!=nil{return nil,err}
  info,err:=os.Stat(root)
  if err!=nil||!info.IsDir()||info.Mode().Perm()&0077!=0{return nil,errors.New("fleet root must be a private directory")}

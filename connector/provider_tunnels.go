@@ -70,11 +70,12 @@ func(f *fleet) loadProviderProfiles(path string)error{
   if e=privateProviderFile(f.root,p.Config);e!=nil{return e}
   name,_,e:=p.commandArgs();if e!=nil{return e}
   if p.Socket!=""{
-   if used[p.Socket]||outsideGameDir(f.root,p.Socket)!=nil{return errors.New("invalid or duplicate provider IPC socket")}
+   if used[p.Socket]||p.Socket==p.Config{return errors.New("invalid or duplicate provider IPC socket")}
    parent:=filepath.Dir(p.Socket)
    resolved,e:=filepath.EvalSymlinks(parent)
    st,se:=os.Stat(parent)
-   if e!=nil||se!=nil||resolved!=parent||!st.IsDir()||st.Mode().Perm()&0077!=0{return errors.New("provider socket requires a real private parent")}
+   if e!=nil||se!=nil||resolved!=parent||outsideGameDir(f.root,parent)!=nil||!st.IsDir()||st.Mode().Perm()&0077!=0{return errors.New("provider socket requires a real private parent")}
+   if _,e=os.Lstat(p.Socket);!os.IsNotExist(e){return errors.New("provider socket already exists; stop old agent and reconcile locally")}
    used[p.Socket]=true
   }
   if retired,e:=f.retired(p.Instance);e!=nil||retired{return errors.New("cannot configure retired instance")}

@@ -10,7 +10,7 @@ mode=""
 assets=""
 assets_digest=8855d8c4a4d66fbefdde390194d11be27e68afbe86402569757de5843ab22c4b
 usage() {
-    echo 'Usage: bash omcp-ui-test-install.sh [--check|--auto-db] [--assets /path/to/omcp-panel-assets.zip]' >&2
+    echo 'Usage: bash omcp-ui-test-install.sh [--check|--auto-db] [--revision FULL_COMMIT_SHA] [--assets /path/to/omcp-panel-assets.zip]' >&2
     exit 2
 }
 while (( $# )); do
@@ -18,12 +18,16 @@ while (( $# )); do
         --check|--auto-db)
             [[ -z "$mode" ]] || usage
             mode="$1"; shift ;;
+        --revision)
+            [[ "$#" -ge 2 && "$2" =~ ^[a-f0-9]{40}$ ]] || usage
+            revision="$2"; shift 2 ;;
         --assets)
             [[ "$#" -ge 2 && -z "$assets" && -n "$2" ]] || usage
             assets="$2"; shift 2 ;;
         *) usage ;;
     esac
 done
+if [[ -n "$assets" && "$revision" != 892557174dcf71d1c61b175ca8b212b83a1ee8ae ]]; then echo 'Pinned asset ZIP is incompatible with a custom revision.' >&2; exit 1; fi
 if [[ -n "$assets" && "$assets" != /* ]]; then assets="$PWD/$assets"; fi
 
 preflight() {

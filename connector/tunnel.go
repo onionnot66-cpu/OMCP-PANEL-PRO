@@ -75,7 +75,7 @@ func superviseTunnel(ctx context.Context,run tunnelRunner,wait func(context.Cont
   start:=time.Now()
   e:=run(ctx)
   if ctx.Err()!=nil{return nil}
-  if e!=nil{fmt.Fprintln(os.Stderr,"SSH tunnel disconnected; retrying:",e)}else{fmt.Fprintln(os.Stderr,"SSH tunnel exited; retrying")}
+  if e!=nil{fmt.Fprintln(os.Stderr,"Tunnel disconnected; retrying:",e)}else{fmt.Fprintln(os.Stderr,"Tunnel exited; retrying")}
   if time.Since(start)>time.Minute{delay=time.Second}
   if e=wait(ctx,delay);e!=nil{if ctx.Err()!=nil{return nil};return e}
   if delay<30*time.Second{delay*=2;if delay>30*time.Second{delay=30*time.Second}}

@@ -92,6 +92,9 @@ func run() error {
  allowConsole := flag.Bool("allow-native-console",false,"enable restricted Minecraft console commands from admin")
  fleetRoot:=flag.String("trusted-fleet-root","","private directory for locally authorized instances")
  fleetManifest:=flag.String("trusted-fleet-manifest","","private JSON allowlist of instance IDs, ports and heap budgets")
+ syncManifest:=flag.Bool("sync-fleet-manifest",false,"authorize panel reservations at startup within local memory and port bounds")
+ syncPortStart:=flag.Int("fleet-port-start",25565,"first allowed TCP port for synced reservations")
+ syncPortEnd:=flag.Int("fleet-port-end",25664,"last allowed TCP port for synced reservations")
  fleetBudget:=flag.Int("trusted-fleet-memory",0,"total permitted Java heap MiB")
  selectedRuntime:=flag.String("runtime","","none, native, podman, or docker (rootless engines only)")
  imageID:=flag.String("fleet-image","","approved local image ID for the selected container runtime")
@@ -121,7 +124,8 @@ func run() error {
  if *allowOwnerControls && (backend!="docker" && backend!="podman"){return errors.New("trusted owner controls require a container fleet")}
  if *allowFiles && *fleetRoot==""{return errors.New("file manager requires trusted fleet mode")}
  if *fleetImage!="" && *fleetRoot==""{return errors.New("Podman requires trusted fleet mode")}
- if (*fleetRoot=="")!=(*fleetManifest=="") || (*fleetRoot!="" && *trustedDir!=""){return errors.New("choose single native mode or a complete fleet configuration")}
+ if *syncManifest && (*fleetRoot==""||*fleetManifest!=""||*syncPortStart<1024||*syncPortEnd>65535||*syncPortEnd<*syncPortStart){return errors.New("sync requires a fleet root, valid local port range and no static manifest")}
+ if (!*syncManifest && (*fleetRoot=="")!=(*fleetManifest=="")) || (*fleetRoot!="" && *trustedDir!=""){return errors.New("choose single native mode or a complete fleet configuration")}
  if *allowConsole && *trustedDir=="" && *fleetRoot==""{return errors.New("console requires --trusted-native-dir")}
  if *provision && *trustedDir=="" && *fleetRoot=="" {return errors.New("provision requires --trusted-native-dir")}
  var c config
@@ -157,7 +161,12 @@ func run() error {
  }
  var multi *fleet
  if *fleetRoot!=""{
-  multi,err=openFleet(*fleetRoot,*fleetManifest,*fleetBudget,*provision,*allowConsole)
+  if *syncManifest{
+   root,e:=filepath.EvalSymlinks(*fleetRoot);if e!=nil{return e};root,e=filepath.Abs(root);if e!=nil{return e}
+   if e=outsideGameDir(root,*path);e!=nil{return errors.New("synced fleet requires credential outside fleet root")}
+   entries,e:=fetchFleetManifest(c,backend,*syncPortStart,*syncPortEnd);if e!=nil{return e}
+   multi,err=openFleetEntries(root,entries,*fleetBudget,*provision,*allowConsole,true)
+  }else{multi,err=openFleet(*fleetRoot,*fleetManifest,*fleetBudget,*provision,*allowConsole)}
   if err!=nil{return err}
   defer multi.close()
   multi.allowFiles=*allowFiles
@@ -180,7 +189,7 @@ func run() error {
   for _,s:=range multi.servers{s.allowFiles=*allowFiles}
   for _,s:=range multi.servers{
    if err=outsideGameDir(s.dir,*path);err!=nil{return err}
-   if err=outsideGameDir(s.dir,*fleetManifest);err!=nil{return err}
+   if !*syncManifest{if err=outsideGameDir(s.dir,*fleetManifest);err!=nil{return err}}
   }
   if backend=="podman" || backend=="docker"{
    image:=*imageID;if image==""{image=*fleetImage}

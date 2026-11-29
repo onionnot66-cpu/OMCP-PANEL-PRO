@@ -5,6 +5,10 @@ umask 077
 # Development installer; compiles a pinned revision without sudo.
 revision=892557174dcf71d1c61b175ca8b212b83a1ee8ae
 repo=https://github.com/onionnot66-cpu/OMCP-PANEL-PRO.git
+if [[ "${1:-}" == --revision ]]; then
+  [[ $# -ge 3 && $2 =~ ^[a-f0-9]{40}$ ]] || { echo 'Use a full commit SHA with --revision.' >&2; exit 1; }
+  revision="$2"; shift 2
+fi
 if [[ "$(uname -s)" != Linux ]]; then echo "Linux required." >&2; exit 1; fi
 for cmd in go git mktemp install; do
   command -v "$cmd" >/dev/null || { echo "Missing dependency: $cmd" >&2; exit 1; }

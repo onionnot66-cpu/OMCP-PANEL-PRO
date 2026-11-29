@@ -17,7 +17,7 @@
 @section('content')
 <div class="callout callout-warning">
     <h4>Experimental trusted instance management</h4>
-    <p>Reserve an instance, then authorize its UUID, port and memory in the local connector fleet manifest before installing or starting it. Use a dedicated OMCP node; do not mix this registry with Wings or the single-server test runtime. Resource budgets are accounting values, not operating-system limits. Container retirement requires a stopped instance and an updated connector. It keeps all files, blocks further execution, and permits RAM/port release only after verified confirmation. Native retirement requires local reconciliation.</p>
+    <p>Reserve an instance, then authorize its UUID, port and memory in the local connector fleet manifest or restart a connector explicitly configured with startup manifest sync before installing or starting it. Use a dedicated OMCP node; do not mix this registry with Wings or the single-server test runtime. Resource budgets are accounting values, not operating-system limits. Container retirement requires a stopped instance and an updated connector. It keeps all files, blocks further execution, and permits RAM/port release only after verified confirmation. Native retirement requires local reconciliation.</p>
 </div>
 <div class="checkbox"><label><input type="checkbox" id="fleetEula"> I have read and accept the <a href="https://www.minecraft.net/eula" target="_blank" rel="noopener noreferrer">Minecraft EULA</a> for installations.</label></div>
 <pre id="fleetOutput" role="status" style="white-space:pre-wrap;max-height:350px;overflow:auto">No runtime job selected.</pre>
@@ -41,7 +41,7 @@
                     </div>
                     <div class="form-group"><label for="software">Software</label><select id="software" name="software" class="form-control">@foreach (['paper', 'purpur', 'vanilla'] as $software)<option value="{{ $software }}" @selected(old('software', 'paper') === $software)>{{ ucfirst($software) }}</option>@endforeach</select></div>
                     <div class="form-group"><label for="version">Exact version</label><input id="version" name="version" class="form-control" placeholder="1.21.4" maxlength="32" required value="{{ old('version') }}"></div>
-                    <div class="form-group"><label for="port">Reserved TCP port</label><input id="port" name="port" type="number" min="1024" max="65535" class="form-control" required value="{{ old('port', 25565) }}"></div>
+                    <div class="form-group"><label for="port">Reserved TCP port (0 = automatic)</label><input id="port" name="port" type="number" min="0" max="65535" class="form-control" required value="{{ old('port', 0) }}"></div>
                     <div class="form-group"><label for="memory_mib">RAM budget (MiB)</label><input id="memory_mib" name="memory_mib" type="number" min="128" max="1048576" class="form-control" required value="{{ old('memory_mib', 1024) }}"></div>
                     <div class="form-group"><label for="disk_mib">Disk budget (MiB)</label><input id="disk_mib" name="disk_mib" type="number" min="512" max="1073741824" class="form-control" required value="{{ old('disk_mib', 4096) }}"></div>
                 </div>
