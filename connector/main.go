@@ -106,9 +106,11 @@ func run() error {
  allowModpacks:=flag.Bool("allow-fleet-modpacks",false,"enable admin verified modpack archive staging (not installation)")
  allowLiveConsole:=flag.Bool("allow-fleet-live-console",false,"send bounded trusted fleet console snapshots for explicitly granted owners")
  fleetTunnels:=flag.String("fleet-tunnels","","private local SSH gateway profile list for automatic game lifecycle forwarding")
+ allowSftpBridge:=flag.Bool("allow-fleet-sftp-bridge",false,"enable admin offline world ZIP exchange with dedicated root-managed SFTP staging accounts")
  flag.Parse()
  backend,err:=selectRuntime(*selectedRuntime,*trustedDir!="",*fleetRoot!="",*fleetImage,*imageID);if err!=nil{return err}
  if *fleetTunnels!="" && *fleetRoot==""{return errors.New("fleet tunnels require trusted fleet configuration")}
+ if *allowSftpBridge && !*allowWorlds{return errors.New("SFTP bridge requires offline world management")}
  if *allowLiveConsole && !*allowOwnerControls{return errors.New("live console requires trusted owner controls")}
  if *packBases!="" && !*allowModpacks{return errors.New("loader bases require --allow-fleet-modpacks")}
  if *allowModpacks && (backend!="docker" && backend!="podman"){return errors.New("modpack staging requires a container fleet")}
@@ -161,6 +163,7 @@ func run() error {
   multi.allowOwnerControls=*allowOwnerControls
   multi.allowPlugins=*allowPlugins
   multi.allowWorlds=*allowWorlds
+  multi.allowSftpBridge=*allowSftpBridge
   multi.allowVersions=*allowVersions
   multi.allowModpacks=*allowModpacks
   if *packBases!=""{
