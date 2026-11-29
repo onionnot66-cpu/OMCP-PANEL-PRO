@@ -95,7 +95,7 @@ function createRelay({ origin, upstream, interval = 5000 }) {
             throw new Error('not authorized');
         }
         const data = await boundedJson(response);
-        if (!data || !uuid.test(data.generation) || !['live', 'waiting'].includes(data.state)
+        if (!data || !uuid.test(data.generation) || typeof data.epoch !== 'string' || !/^[a-f0-9]{64}$/.test(data.epoch) || !['live', 'waiting'].includes(data.state)
             || typeof data.output !== 'string' || data.output.length > 3500
             || (data.captured_at !== null && (typeof data.captured_at !== 'string' || data.captured_at.length > 64))) {
             throw new Error('invalid console snapshot');
