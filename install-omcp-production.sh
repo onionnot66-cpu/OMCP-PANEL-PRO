@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Fresh single-host Ubuntu 24.04 deployment candidate. Review before running.
+set +x
 set -Eeuo pipefail
 umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-revision=95f349ad0a624c8b7d8ac6ac35b127b800c0a4e4
+revision="$(git -C "$(dirname -- "$0")" rev-parse HEAD 2>/dev/null || true)"
 repo=https://github.com/onionnot66-cpu/OMCP-PANEL-PRO.git
 root=/var/www/omcp-panel
 home=/var/lib/omcp-panel
@@ -15,12 +16,16 @@ site=/etc/nginx/sites-available/omcp-panel.conf
 enabled=/etc/nginx/sites-enabled/omcp-panel.conf
 units=/etc/systemd/system
 relayEnv=/etc/omcp-console.env
+bundle='' bundle_sha='' create_admin=0
 mode='' domain='' cert='' key='' custom_revision='' local_memory='' local_disk='' trusted_native=0
 fail(){ printf '%s\n' "$*" >&2; exit 1; }
-usage(){ echo 'Usage: sudo bash install-omcp-production.sh --check|--install --domain panel.example.com --cert /absolute/fullchain.pem --key /absolute/privkey.pem [--revision FULL_SHA] [--trusted-native-node --local-node-memory MIB --local-node-disk MIB]'  >&2; exit 2; }
+usage(){ echo 'Usage: sudo bash install-omcp-production.sh --check|--install --domain panel.example.com --cert /absolute/fullchain.pem --key /absolute/privkey.pem [--revision FULL_SHA] [--bundle /absolute/release --bundle-sha256 SHA256] [--create-admin] [--trusted-native-node --local-node-memory MIB --local-node-disk MIB]'  >&2; exit 2; }
 while (($#)); do
  case "$1" in
   --check|--install) [[ -z $mode ]] || usage; mode=$1; shift ;;
+  --bundle) (($# >= 2)) || usage; bundle=$2; shift 2 ;;
+  --bundle-sha256) (($# >= 2)) || usage; bundle_sha=$2; shift 2 ;;
+  --create-admin) create_admin=1; shift ;;
   --revision) (($# >= 2)) || usage; [[ -z $custom_revision && $2 =~ ^[a-f0-9]{40}$ ]] || usage; revision=$2; custom_revision=1; shift 2 ;;
   --trusted-native-node) [[ $trusted_native == 0 ]] || usage; trusted_native=1; shift ;;
   --local-node-memory) (($# >= 2)) || usage; [[ -z $local_memory && $2 =~ ^[1-9][0-9]{2,6}$ ]] || usage; local_memory=$2; shift 2 ;;
@@ -31,11 +36,12 @@ while (($#)); do
   *) usage ;;
  esac
 done
+[[ $revision =~ ^[a-f0-9]{40}$ ]] || fail "Run from a Git checkout or provide --revision FULL_SHA."
 [[ -n $mode && $domain =~ ^[a-z0-9][a-z0-9.-]{1,251}[a-z0-9]$ && $domain == *.* && $domain != *..* ]] || usage
 if [[ $trusted_native == 1 ]]; then
  [[ -n $custom_revision && -n $local_memory && -n $local_disk ]] || fail "Automatic native node setup requires an explicit revision and both budgets."
  ((local_memory >= 128 && local_memory <= 1048576 && local_disk >= 512 && local_disk <= 1073741824)) || fail "Invalid local node budgets."
- for cmd in go java; do command -v "$cmd" >/dev/null || fail "Missing native prerequisite: $cmd"; done
+ for cmd in java; do command -v "$cmd" >/dev/null || fail "Missing native prerequisite: $cmd"; done
 else
  [[ -z $local_memory && -z $local_disk ]] || usage
 fi
@@ -43,17 +49,26 @@ for p in "$cert" "$key"; do
  [[ $p =~ ^/[A-Za-z0-9_./+-]+$ && -f $p && -r $p ]] || fail "Use readable absolute certificate/key paths without whitespace."
 done
 [[ $EUID == 0 ]] || fail "Root is required for this fresh systemd deployment."
+exec 9>/run/lock/omcp-production.lock
+flock -n 9 || fail "Another production operation is running."
 [[ -r /etc/os-release ]] || fail "Ubuntu 24.04 required."
 # This is root-owned operating-system metadata, not external input.
 . /etc/os-release
 [[ $ID == ubuntu && $VERSION_ID == 24.04 ]] || fail "Only Ubuntu 24.04 is supported by this deployment candidate."
 [[ $(ps -p 1 -o comm=) == systemd ]] || fail "Systemd required. Use the separate private UI test installer on restricted containers."
-for cmd in git php composer node yarn nginx openssl systemctl runuser useradd mysql php-fpm8.3 ss curl; do
+for cmd in git php composer node python3 nginx openssl systemctl runuser useradd mysql php-fpm8.3 ss curl; do
  command -v "$cmd" >/dev/null || fail "Missing prerequisite: $cmd (see docs/OMCP-PRODUCTION-INSTALL.md)"
 done
 php -r '$bad=PHP_VERSION_ID<80300 || PHP_VERSION_ID>=80400;foreach(["pdo_mysql","mbstring","posix","zip","openssl","curl","xml","dom","fileinfo","ctype","tokenizer","bcmath"] as $e){if(!extension_loaded($e)){fwrite(STDERR,"Missing PHP extension: $e\n");$bad=true;}}exit($bad?1:0);' || fail "PHP 8.3 and required extensions missing."
 node -e 'if(Number(process.versions.node.split(".")[0])!==22)process.exit(1)' || fail "Node 22 required."
-[[ $(yarn --version) == 1.* ]] || fail "Yarn Classic required."
+if [[ -n $bundle ]]; then
+ [[ $bundle == /* && -d $bundle && $bundle_sha =~ ^[a-f0-9]{64}$ ]] || fail 'Use an absolute bundle directory and manifest SHA-256.'
+ python3 "$(dirname -- "$0")/scripts/omcp-release.py" verify "$bundle" --revision "$revision" --sha256 "$bundle_sha"
+else
+ [[ -z $bundle_sha ]] || usage
+ [[ $(yarn --version) == 1.* ]] || fail "Yarn Classic required for source builds."
+ if [[ $trusted_native == 1 ]]; then command -v go >/dev/null || fail 'Go required for connector source builds.'; fi
+fi
 php -r 'if(!filter_var($argv[1],FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME))exit(1);' "$domain" || fail "Invalid domain."
 openssl x509 -in "$cert" -checkend 86400 -noout >/dev/null || fail "TLS certificate expired or expires within one day."
 openssl x509 -in "$cert" -noout -checkhost "$domain" | grep -Fq 'does match certificate' || fail "TLS certificate does not cover domain."
@@ -147,8 +162,19 @@ unset dbpass appkey salt pushsecret
 as_panel composer install --no-dev --prefer-dist --no-interaction --no-scripts
 as_panel composer check-platform-reqs --no-dev
 as_panel php artisan package:discover --ansi
-as_panel yarn install --frozen-lockfile --non-interactive
-as_panel env NODE_OPTIONS=--max-old-space-size=3072 yarn build:production
+if [[ -n $bundle ]]; then
+ # Copy only validated regular files to the private deployment account.
+ install -d -o "$account" -g "$account" -m 0700 "$home/release"
+ for file in "$bundle"/*; do [[ -f $file && ! -L $file ]] || fail 'Unexpected release entry.'; install -o "$account" -g "$account" -m 0600 "$file" "$home/release/"; done
+ as_panel python3 scripts/omcp-release.py verify "$home/release" --revision "$revision" --sha256 "$bundle_sha"
+ assets_sha=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["files"]["assets.zip"]["sha256"])' "$home/release/release.json")
+ as_panel python3 scripts/omcp-assets.py install "$home/release/assets.zip" public/assets --sha256 "$assets_sha"
+ # The console needs only ws, not the frontend build dependency tree.
+ as_panel npm install --prefix "$home/relay" --ignore-scripts --no-audit --no-fund --save-exact ws@8.18.3
+else
+ as_panel yarn install --frozen-lockfile --non-interactive
+ as_panel env NODE_OPTIONS=--max-old-space-size=3072 yarn build:production
+fi
 test -s public/assets/manifest.json
 as_panel php -r 'require "vendor/autoload.php";$app=require "bootstrap/app.php";$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();if(config("database.default")!=="mysql"||config("database.connections.mysql.host")!=="127.0.0.1"||config("database.connections.mysql.database")!=="omcp_panel")exit(1);if(DB::select("SHOW TABLES"))exit(1);' || fail "Unexpected effective database or nonempty database."
 as_panel php artisan migrate --seed --force
@@ -284,6 +310,7 @@ User=$account
 Group=$account
 WorkingDirectory=$root
 EnvironmentFile=$relayEnv
+Environment=NODE_PATH=$home/relay/node_modules
 ExecStart=$nodebin $root/scripts/omcp-console-relay.cjs
 Restart=on-failure
 NoNewPrivileges=true
@@ -303,10 +330,13 @@ for service in php8.3-fpm nginx omcp-panel-queue.service omcp-panel-scheduler.ti
  systemctl is-active --quiet "$service" || fail "Service failed: $service"
 done
 printf '\nOMCP candidate installed at https://%s\n' "$domain"
-echo "Create the first administrator privately: cd $root && sudo -u $account php artisan p:user:make --admin=1"
+if [[ $create_admin == 1 ]]; then as_panel php artisan p:user:make --admin=1 </dev/tty; fi
+echo "Create an administrator privately: cd $root && sudo -u $account php artisan p:user:make --admin=1"
 echo "Configure SMTP (currently disabled), backups, firewall and TLS renewal before real use."
 if [[ $trusted_native == 1 ]]; then
- bash "$root/scripts/omcp-local-node-install.sh" --memory "$local_memory" --disk "$local_disk" --trusted-native
+ node_args=(--memory "$local_memory" --disk "$local_disk" --trusted-native)
+ if [[ -n $bundle ]]; then node_args+=(--bundle "$home/release" --bundle-sha256 "$bundle_sha"); fi
+ bash "$root/scripts/omcp-local-node-install.sh" "${node_args[@]}"
 else
  echo "Connector enrollment and trusted fleet configuration are separate. No Docker or Wings installed."
 fi

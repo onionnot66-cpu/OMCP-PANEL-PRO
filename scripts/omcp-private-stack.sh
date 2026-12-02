@@ -6,9 +6,12 @@ set -Eeuo pipefail
 umask 077
 fail(){ printf '%s\n' "$*" >&2; exit 1; }
 usage(){ fail 'Usage: bash scripts/omcp-private-stack.sh --init --memory MIB --disk MIB --trusted-native | --run --trusted-native'; }
+bundle='' bundle_sha=''
 mode='' memory='' disk='' trusted=0
 while (($#)); do
  case "$1" in
+  --bundle) (($# >= 2)) || usage; bundle=$2; shift 2 ;;
+  --bundle-sha256) (($# >= 2)) || usage; bundle_sha=$2; shift 2 ;;
   --init|--run) [[ -z $mode ]] || usage; mode=$1; shift ;;
   --trusted-native) [[ $trusted == 0 ]] || usage; trusted=1; shift ;;
   --memory) (($# >= 2)) || usage; [[ -z $memory && $2 =~ ^[1-9][0-9]{2,6}$ ]] || usage; memory=$2; shift 2 ;;
@@ -17,7 +20,7 @@ while (($#)); do
  esac
 done
 [[ $trusted == 1 && -n $mode && $EUID != 0 && $(uname -s) == Linux ]] || usage
-for cmd in php go git java openssl curl python3 flock; do command -v "$cmd" >/dev/null || fail "Missing $cmd"; done
+for cmd in php git java openssl curl python3 flock; do command -v "$cmd" >/dev/null || fail "Missing $cmd"; done
 root="$(cd -- "$(dirname -- "$0")/.." && pwd -P)"
 cd "$root"
 [[ -f .env && ! -L .env && -f vendor/autoload.php && -f public/assets/manifest.json && ! -f bootstrap/cache/config.php ]] || fail 'Prepare a fresh private test panel first; cached configuration is unsupported.'
@@ -30,6 +33,11 @@ exit(config("database.default")==="mysql" && config("database.connections.mysql.
 state="$HOME/.omcp-private-stack"
 revision="$(git rev-parse HEAD)"
 [[ $revision =~ ^[a-f0-9]{40}$ ]] || fail 'Expected a reviewed Git checkout.'
+if [[ -n $bundle ]]; then
+ [[ $mode == --init && $bundle == /* ]] || usage
+ python3 scripts/omcp-release.py verify "$bundle" --revision "$revision" --sha256 "$bundle_sha"
+elif [[ -n $bundle_sha ]]; then usage; fi
+if [[ $mode == --init && -z $bundle ]]; then command -v go >/dev/null || fail 'Provide a release bundle or install Go.'; fi
 if [[ $mode == --init ]]; then
  [[ -n $memory && -n $disk ]] || usage
  ((memory >= 128 && memory <= 1048576 && disk >= 512 && disk <= 1073741824)) || fail 'Invalid budgets.'
@@ -55,8 +63,14 @@ finally:
 PY
 if [[ $mode == --init ]]; then
  mkdir -m 700 "$state/fleet" "$state/connector-home"
+ if [[ -n $bundle ]]; then
+  case $(uname -m) in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) fail "Unsupported architecture." ;; esac
+  install -m 0700 "$bundle/omcp-connect-linux-$arch" "$state/connector"
+  install -m 0700 "$bundle/omcp-private-proxy-linux-$arch" "$state/proxy"
+ else
  GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 go -C connector build -trimpath -o "$state/connector" .
  GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 go build -trimpath -o "$state/proxy" tests/Smoke/https_proxy.go
+ fi
  openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj '/CN=OMCP Private Stack' \
    -addext 'subjectAltName=IP:127.0.0.1' -addext 'basicConstraints=critical,CA:TRUE' \
    -keyout "$state/key.pem" -out "$state/cert.pem" >/dev/null 2>&1

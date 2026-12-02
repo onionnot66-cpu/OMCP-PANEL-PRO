@@ -6,9 +6,12 @@ umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 fail(){ printf '%s\n' "$*" >&2; exit 1; }
 usage(){ fail 'Usage: sudo bash scripts/omcp-local-node-install.sh --memory MIB --disk MIB --trusted-native'; }
+bundle='' bundle_sha=''
 memory='' disk='' trusted=0
 while (($#)); do
  case "$1" in
+  --bundle) (($# >= 2)) || usage; bundle=$2; shift 2 ;;
+  --bundle-sha256) (($# >= 2)) || usage; bundle_sha=$2; shift 2 ;;
   --memory) (($# >= 2)) || usage; [[ -z $memory && $2 =~ ^[1-9][0-9]{2,6}$ ]] || usage; memory=$2; shift 2 ;;
   --disk) (($# >= 2)) || usage; [[ -z $disk && $2 =~ ^[1-9][0-9]{2,9}$ ]] || usage; disk=$2; shift 2 ;;
   --trusted-native) [[ $trusted == 0 ]] || usage; trusted=1; shift ;;
@@ -18,7 +21,7 @@ done
 [[ $trusted == 1 && -n $memory && -n $disk ]] || usage
 (( memory >= 128 && memory <= 1048576 && disk >= 512 && disk <= 1073741824 )) || fail 'Invalid node budgets.'
 [[ $EUID == 0 && $(ps -p 1 -o comm=) == systemd ]] || fail 'Root and systemd required for this service bootstrap.'
-for cmd in git go java php curl systemctl runuser useradd install; do command -v "$cmd" >/dev/null || fail "Missing dependency: $cmd"; done
+for cmd in git java php curl systemctl runuser useradd install; do command -v "$cmd" >/dev/null || fail "Missing dependency: $cmd"; done
 panel=/var/www/omcp-panel
 panelhome=/var/lib/omcp-panel
 account=omcp-connect
@@ -48,6 +51,14 @@ useradd --system --user-group --create-home --home-dir "$home" --shell /usr/sbin
 chmod 0700 "$home"
 as_connector(){ runuser -u "$account" -- env -i HOME="$home" USER="$account" PATH="$PATH" LANG=C.UTF-8 "$@"; }
 as_connector mkdir -m 700 "$home/fleet" "$home/.omcp-connect"
+install -d -m 0755 -o root -g root "$bin"
+if [[ -n $bundle ]]; then
+ python3 "$panel/scripts/omcp-release.py" verify "$bundle" --revision "$revision" --sha256 "$bundle_sha"
+ case $(uname -m) in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) fail 'Unsupported binary architecture.' ;; esac
+ install -m 0755 -o root -g root "$bundle/omcp-connect-linux-$arch" "$bin/omcp-connect"
+else
+ [[ -z $bundle_sha ]] || usage
+ command -v go >/dev/null || fail 'Go required for source build.'
 build=$(as_connector mktemp -d "$home/.build.XXXXXXXX")
 trap 'rm -rf -- "$build"' EXIT
 as_connector git -C "$build" init -q
@@ -56,8 +67,8 @@ as_connector git -C "$build" fetch --depth 1 --no-tags "$repo" "$revision"
 as_connector git -C "$build" checkout --detach FETCH_HEAD
 as_connector env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 go -C "$build/connector" test ./...
 as_connector env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off CGO_ENABLED=0 go -C "$build/connector" build -trimpath -o "$build/omcp-connect" .
-install -d -m 0755 -o root -g root "$bin"
 install -m 0755 -o root -g root "$build/omcp-connect" "$bin/omcp-connect"
+fi
 # JSON receipt stays in shell memory, never arguments, a file or stdout.
 receipt=$(as_panel php artisan omcp:node:bootstrap --memory="$memory" --disk="$disk" --json --no-interaction --no-ansi)
 node=$(printf '%s' "$receipt" | php -r '$r=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);if(!is_int($r["node_id"])||$r["node_id"]<1)exit(1);echo $r["node_id"];')

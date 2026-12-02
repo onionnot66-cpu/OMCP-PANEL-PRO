@@ -4,6 +4,12 @@ on:
     branches: [main]
     paths:
       - 'install-omcp-production.sh'
+      - 'omcp-menu.sh'
+      - 'omcp-ui-test-install.sh'
+      - 'scripts/omcp-release.py'
+      - 'scripts/omcp-dependencies.sh'
+      - 'scripts/omcp-maintain.sh'
+      - 'tests/Installer/**'
       - 'scripts/omcp-local-node-install.sh'
       - 'scripts/omcp-private-stack.sh'
       - '.github/workflows/omcp-production-installer.yml'
@@ -17,6 +23,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Shell syntax and invalid invocation
         run: |
+          python3 -m unittest discover -s tests/Installer -v
+          bash -n omcp-menu.sh
+          bash -n omcp-ui-test-install.sh
+          bash -n scripts/omcp-dependencies.sh
+          bash -n scripts/omcp-maintain.sh
+          bash omcp-menu.sh --help
+          if bash scripts/omcp-maintain.sh; then exit 1; fi
+          if bash scripts/omcp-dependencies.sh; then exit 1; fi
           bash -n install-omcp-production.sh
           bash -n scripts/omcp-local-node-install.sh
           bash -n scripts/omcp-private-stack.sh

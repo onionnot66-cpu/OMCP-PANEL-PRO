@@ -6,12 +6,13 @@ umask 077
 revision=892557174dcf71d1c61b175ca8b212b83a1ee8ae
 repo=https://github.com/onionnot66-cpu/OMCP-PANEL-PRO.git
 dest="$HOME/omcp-ui-test"
+bundle="" bundle_sha=""
 mode=""
 prepare_only=0
 assets=""
 assets_digest=8855d8c4a4d66fbefdde390194d11be27e68afbe86402569757de5843ab22c4b
 usage() {
-    echo 'Usage: bash omcp-ui-test-install.sh [--check|--auto-db] [--revision FULL_COMMIT_SHA] [--prepare-only] [--assets /path/to/omcp-panel-assets.zip]' >&2
+    echo 'Usage: bash omcp-ui-test-install.sh [--check|--auto-db] [--revision FULL_COMMIT_SHA] [--prepare-only] [--assets /path/to/omcp-panel-assets.zip] [--bundle /absolute/release --bundle-sha256 SHA256]' >&2
     exit 2
 }
 while (( $# )); do
@@ -25,13 +26,21 @@ while (( $# )); do
         --revision)
             [[ "$#" -ge 2 && "$2" =~ ^[a-f0-9]{40}$ ]] || usage
             revision="$2"; shift 2 ;;
+        --bundle) [[ $# -ge 2 ]] || usage; bundle=$2; shift 2 ;;
+        --bundle-sha256) [[ $# -ge 2 ]] || usage; bundle_sha=$2; shift 2 ;;
         --assets)
             [[ "$#" -ge 2 && -z "$assets" && -n "$2" ]] || usage
             assets="$2"; shift 2 ;;
         *) usage ;;
     esac
 done
-if [[ -n "$assets" && "$revision" != 892557174dcf71d1c61b175ca8b212b83a1ee8ae ]]; then echo 'Pinned asset ZIP is incompatible with a custom revision.' >&2; exit 1; fi
+if [[ -n $bundle ]]; then
+    [[ -z $assets && $bundle == /* && -d $bundle && $bundle_sha =~ ^[a-f0-9]{64}$ ]] || usage
+    python3 "$(dirname -- "$0")/scripts/omcp-release.py" verify "$bundle" --revision "$revision" --sha256 "$bundle_sha"
+    assets="$bundle/assets.zip"
+    assets_digest=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["files"]["assets.zip"]["sha256"])' "$bundle/release.json")
+elif [[ -n $bundle_sha ]]; then usage; fi
+if [[ -z $bundle && -n "$assets" && "$revision" != 892557174dcf71d1c61b175ca8b212b83a1ee8ae ]]; then echo 'Pinned asset ZIP is incompatible with a custom revision.' >&2; exit 1; fi
 if [[ -n "$assets" && "$assets" != /* ]]; then assets="$PWD/$assets"; fi
 
 preflight() {
@@ -151,12 +160,16 @@ composer install --no-dev --prefer-dist --no-interaction --no-scripts
 composer check-platform-reqs --no-dev
 php artisan package:discover --ansi
 if [[ -n "$assets" ]]; then
+    if [[ -n $bundle ]]; then
+        cp scripts/omcp-assets.py "$dest/.omcp-assets.py"
+    else
     curl --proto '=https' --proto-redir '=https' -fLsS --retry 3 \
         https://raw.githubusercontent.com/onionnot66-cpu/OMCP-PANEL-PRO/a559af43e1c895f036faa9d9766936ab06f8453d/scripts/omcp-assets.py \
         -o "$dest/.omcp-assets.py"
     [[ "$(sha256sum < "$dest/.omcp-assets.py" | cut -d ' ' -f 1)" == 249b3c97a1d8766063c25c01ea75a1b0899436e31151073bb0392a7919ddbc5f ]] || {
         echo 'Asset verifier checksum mismatch.' >&2; exit 1;
     }
+    fi
     python3 "$dest/.omcp-assets.py" install "$assets" "$dest/public/assets" --sha256 "$assets_digest" --fix-font-integrity
 else
     yarn install --frozen-lockfile --non-interactive
