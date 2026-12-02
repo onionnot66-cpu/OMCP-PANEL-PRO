@@ -56,7 +56,7 @@ flock -n 9 || fail "Another production operation is running."
 . /etc/os-release
 [[ $ID == ubuntu && $VERSION_ID == 24.04 ]] || fail "Only Ubuntu 24.04 is supported by this deployment candidate."
 [[ $(ps -p 1 -o comm=) == systemd ]] || fail "Systemd required. Use the separate private UI test installer on restricted containers."
-for cmd in git php composer node python3 nginx openssl systemctl runuser useradd mysql php-fpm8.3 ss curl; do
+for cmd in git php composer node npm python3 flock nginx openssl systemctl runuser useradd mysql php-fpm8.3 ss curl; do
  command -v "$cmd" >/dev/null || fail "Missing prerequisite: $cmd (see docs/OMCP-PRODUCTION-INSTALL.md)"
 done
 php -r '$bad=PHP_VERSION_ID<80300 || PHP_VERSION_ID>=80400;foreach(["pdo_mysql","mbstring","posix","zip","openssl","curl","xml","dom","fileinfo","ctype","tokenizer","bcmath"] as $e){if(!extension_loaded($e)){fwrite(STDERR,"Missing PHP extension: $e\n");$bad=true;}}exit($bad?1:0);' || fail "PHP 8.3 and required extensions missing."

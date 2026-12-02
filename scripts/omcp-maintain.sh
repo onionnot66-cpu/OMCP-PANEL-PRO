@@ -5,6 +5,7 @@ set -Eeuo pipefail
 umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 fail(){ echo "$*" >&2; exit 1; }
+tools_dir=$(cd -- "$(dirname -- "$0")" && pwd -P)
 mode=${1:-}; [[ $# -gt 0 ]] && shift
 revision='' bundle='' checksum=''
 while (($#)); do
@@ -29,7 +30,7 @@ as_panel php -r 'require "vendor/autoload.php";$app=require "bootstrap/app.php";
 stage=''
 if [[ $mode == update ]]; then
  [[ $revision =~ ^[a-f0-9]{40}$ && $bundle == /* && $checksum =~ ^[a-f0-9]{64}$ ]] || fail 'Update requires an exact source revision and verified release bundle.'
- python3 "$root/scripts/omcp-release.py" verify "$bundle" --revision "$revision" --sha256 "$checksum"
+ python3 "$tools_dir/omcp-release.py" verify "$bundle" --revision "$revision" --sha256 "$checksum"
  [[ -z $(git -C "$root" status --porcelain --untracked-files=no) ]] || fail 'Tracked installation files were modified. Preserve and reconcile custom changes first.'
  stage=$(runuser -u omcp-panel -- mktemp -d "$panelhome/.update.XXXXXXXX")
  runuser -u omcp-panel -- git -C "$stage" init -q
@@ -39,7 +40,7 @@ if [[ $mode == update ]]; then
  runuser -u omcp-panel -- env -i HOME="$panelhome" PATH="$PATH" composer --working-dir="$stage" install --no-dev --prefer-dist --no-interaction --no-scripts
  runuser -u omcp-panel -- env -i HOME="$panelhome" PATH="$PATH" composer --working-dir="$stage" check-platform-reqs --no-dev
  assets_sha=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["files"]["assets.zip"]["sha256"])' "$bundle/release.json")
- python3 "$root/scripts/omcp-assets.py" install "$bundle/assets.zip" "$stage/public/assets" --sha256 "$assets_sha"
+ python3 "$tools_dir/omcp-assets.py" install "$bundle/assets.zip" "$stage/public/assets" --sha256 "$assets_sha"
  # Install only the relay dependency, without third-party install scripts.
  runuser -u omcp-panel -- env -i HOME="$panelhome" PATH="$PATH" npm install --prefix "$stage/.relay-build" --ignore-scripts --no-audit --no-fund --save-exact ws@8.18.3
  mv "$stage/.relay-build/node_modules" "$stage/node_modules"
@@ -73,7 +74,7 @@ if [[ $mode == update ]]; then
 fi
 if [[ $mode == repair || $mode == update ]]; then
  as_panel composer check-platform-reqs --no-dev
- python3 "$root/scripts/omcp-assets.py" verify "$root/public/assets"
+ python3 "$tools_dir/omcp-assets.py" verify "$root/public/assets"
  nginx -t
  php-fpm8.3 -t
  as_panel php artisan config:cache
